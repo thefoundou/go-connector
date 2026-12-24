@@ -8,7 +8,7 @@ import { positionOf, whyIllegal } from '../go/game.ts'
 import { areaScore } from '../go/score.ts'
 import { studyToSgf } from '../go/sgf.ts'
 import {
-  ROOT, type Study, addMove, gameAt, makeMain, newStudy, nodeOf, pathTo, removeNode, setComment, studyFromGame,
+  ROOT, type Study, addMove, gameAt, mainLine, makeMain, newStudy, nodeOf, pathTo, removeNode, setComment, studyFromGame,
 } from '../go/study.ts'
 import { AnalysisPanel } from '../ui/AnalysisPanel.tsx'
 import { BoardView } from '../ui/BoardView.tsx'
@@ -90,11 +90,15 @@ export function StudyScreen() {
     setAnalysis(null)
   }, [at])
 
-  const accept = ({ game, side }: Incoming) => {
+  const accept = ({ game, side, moments }: Incoming) => {
     clearIncoming()
     setIncoming(null)
     setNotices([])
-    setSaved({ study: studyFromGame(game), at: ROOT, practice: null, review: { side, moments: null, solved: [] } })
+    const study = studyFromGame(game)
+    const line = mainLine(study)
+    // None found so far is no reason to skip Study's own, closer look.
+    const found = moments?.length ? moments.map(({ move, ...m }) => ({ ...m, id: line[move] })) : null
+    setSaved({ study, at: ROOT, practice: null, review: { side, moments: found, solved: [] } })
   }
   useEffect(() => {
     if (incoming && untouched) accept(incoming)

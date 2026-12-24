@@ -3,13 +3,14 @@ import { type Color, BLACK, PASS, WHITE, colorName, pointName } from '../go/boar
 import { areaGroup } from '../go/game.ts'
 import type { OgsUser } from '../ogs/auth.ts'
 import {
-  type OgsClock, type OgsGame, type OgsGameData, addMove, clockText, decodePoints, encodePoint, fromGameData, ogsPosition,
+  type OgsClock, type OgsGame, type OgsGameData, addMove, clockText, decodePoints, encodePoint, freeHandicap, fromGameData, ogsPosition,
   pauseNote, rankText,
 } from '../ogs/game.ts'
 import { toStudyGame } from '../ogs/history.ts'
 import { OgsSocket } from '../ogs/socket.ts'
 import { BoardView } from '../ui/BoardView.tsx'
 import { Players } from '../ui/Players.tsx'
+import { OgsMoments, useOgsMoments } from '../ui/OgsMoments.tsx'
 import { openInStudy } from '../ui/studyInbox.ts'
 
 export function OgsGameScreen({ id, origin, user }: { id: number; origin: string; user: OgsUser | null }) {
@@ -75,6 +76,9 @@ export function OgsGameScreen({ id, origin, user }: { id: number; origin: string
   const shown = finished ? Math.min(step ?? total, total) : total
   const pos = useMemo(() => (game ? ogsPosition({ ...game, moves: game.moves.slice(0, shown) }) : null), [game, shown])
   const forStudy = useMemo(() => (game && finished ? toStudyGame(game) : null), [game, finished])
+  const players = game?.data.players
+  const me: Color | null = user && user.id === players?.black?.id ? BLACK : user && user.id === players?.white?.id ? WHITE : null
+  const moments = useOgsMoments(origin, game, me)
 
   if (!game || !pos)
     return (
@@ -88,7 +92,6 @@ export function OgsGameScreen({ id, origin, user }: { id: number; origin: string
   const { data, phase } = game
   const size = data.width
   const { black, white } = data.players ?? {}
-  const me: Color | null = user && user.id === black?.id ? BLACK : user && user.id === white?.id ? WHITE : null
   const myTurn = online && phase === 'play' && me === pos.turn
   const removing = online && phase === 'stone removal' && me !== null
   const removed = decodePoints(game.removed, size)
@@ -160,7 +163,8 @@ export function OgsGameScreen({ id, origin, user }: { id: number; origin: string
               <button disabled={shown === total} onClick={() => setStep(shown + 1)}>Next</button>
               <button disabled={shown === total} onClick={() => setStep(total)}>End</button>
             </div>
-            {forStudy ? <button onClick={() => openInStudy(forStudy, me)}>Open this game in Study</button>
+            <OgsMoments game={game} moments={moments} side={me} shown={shown} onShow={setStep} />
+            {forStudy ? <button onClick={() => openInStudy(forStudy, me, moments?.map((m) => ({ ...m, move: m.move - freeHandicap(data) })))}>Open this game in Study</button>
               : <p className="sub">Study cannot open this game, because of its board size or rules.</p>}
           </>
         )}

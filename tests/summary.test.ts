@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BLACK, WHITE } from '../src/go/board.ts'
+import { type OgsGameData, fromGameData } from '../src/ogs/game.ts'
 import { Pacer, TooFast } from '../src/ogs/pacer.ts'
 import { reviewServer } from '../src/ogs/summaries.ts'
-import { goodMoves, summarize } from '../src/ogs/summary.ts'
+import { costlyMoves, goodMoves, summarize } from '../src/ogs/summary.ts'
 
 describe('summaries of finished OGS games', () => {
   it('keeps the final board, with dead stones marked', () => {
@@ -27,6 +28,27 @@ describe('summaries of finished OGS games', () => {
   it('gives no rating for short games or reviews that do not fit', () => {
     expect(goodMoves(Array(11).fill(0), { moves: 10, free: 0, first: BLACK })).toBeNull()
     expect(goodMoves(Array(40).fill(0), { moves: 40, free: 0, first: BLACK })).toBeNull()
+  })
+  it('finds the costliest moves of one player or both', () => {
+    const game = (n: number, more: Partial<OgsGameData> = {}) =>
+      fromGameData({ game_id: 1, width: 19, height: 19, phase: 'finished', moves: Array.from({ length: n }, (_, i) => [i % 19, Math.floor(i / 19)]), ...more })
+    /** Scores where the given moves shift Black's lead and the rest change nothing. */
+    const scores = (n: number, shifts: Record<number, number>) => {
+      const out = [0]
+      for (let i = 1; i <= n; i++) out.push(out[i - 1] + (shifts[i] ?? 0))
+      return out
+    }
+    const s = scores(40, { 5: -8, 7: -7, 12: 20, 21: -4, 31: -30 })
+    // Move 7 is too close to move 5, and move 21 too small.
+    expect(costlyMoves(s, game(40), BLACK)).toEqual([{ move: 31, loss: 30 }, { move: 5, loss: 8 }])
+    expect(costlyMoves(s, game(40), null)!.map((m) => m.move)).toEqual([31, 12, 5])
+    expect(costlyMoves(s, game(39), null)).toBeNull()
+    // After two free handicap stones, White makes move 3.
+    const free = game(20, { handicap: 2, free_handicap_placement: true })
+    expect(costlyMoves(scores(20, { 1: -50, 3: 9 }), free, null)).toEqual([{ move: 3, loss: 9 }])
+    expect(costlyMoves(scores(20, { 3: 9 }), free, BLACK)).toEqual([])
+    // A pass that ends the game is not a mistake.
+    expect(costlyMoves([0, 0, 20], game(2, { moves: [[3, 3], [-1, -1]] }), null)).toEqual([])
   })
   it('may reach the review servers under the hosted security policy', () => {
     const allowed = readFileSync('public/_headers', 'utf8')
