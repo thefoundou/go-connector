@@ -17,7 +17,7 @@ export default {
     const who = req.headers.get('cf-connecting-ip') ?? 'local'
     if (url.pathname.startsWith('/ogs-api/')) {
       if (!(await env.OGS_LIMIT.limit({ key: who })).success) return tooMany()
-      return proxyToOgs(env.OGS_ORIGIN, url.pathname.slice('/ogs-api'.length), req)
+      return proxyToOgs(env.OGS_ORIGIN, url.pathname.slice('/ogs-api'.length) + url.search, req)
     }
     if (url.pathname === '/rooms') {
       if (req.headers.get('upgrade')?.toLowerCase() !== 'websocket') return new Response('Expected a WebSocket.', { status: 426 })

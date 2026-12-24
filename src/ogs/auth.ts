@@ -1,6 +1,8 @@
 /** OGS sign-in: OAuth2 authorization code with PKCE. https://docs.online-go.com/oauth2.html */
 
 import type { EngineInfo } from '../engineProtocol.ts'
+import { type PastGame, pastGamesPath, readPastGame } from './history.ts'
+import { forgetSummaries } from './summaries.ts'
 
 export interface AppConfig {
   ogsOrigin: string
@@ -96,6 +98,7 @@ export async function finishSignIn(search: string) {
 export async function signOut() {
   const token = storedToken()
   localStorage.removeItem(TOKEN)
+  forgetSummaries()
   if (!token) return
   const { ogsClientId } = await getConfig()
   await fetch('/ogs-api/oauth2/revoke_token/', {
@@ -129,4 +132,10 @@ export async function getActiveGames(): Promise<OgsActiveGame[]> {
     opponents: `${g.black?.username ?? 'Black'} vs ${g.white?.username ?? 'White'}`,
     size: g.width ?? 19,
   }))
+}
+
+/** Finished games, newest first. Pages start at 1. */
+export async function getPastGames(userId: number, page: number): Promise<{ games: PastGame[]; more: boolean }> {
+  const { results = [], next } = await get(pastGamesPath(userId, page))
+  return { games: results.map((g: any) => readPastGame(g, userId)), more: Boolean(next) }
 }
