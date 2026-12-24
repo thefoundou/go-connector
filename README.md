@@ -86,11 +86,12 @@ Merging to `main` tests, builds and deploys (`.github/workflows/ci.yml`). Set up
 
 1. In Cloudflare, create an API token from the "Edit Cloudflare Workers" template,
    and copy your account ID.
-2. In this repository's GitHub settings, under Secrets and variables, Actions, add the
-   secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+2. In this repository's GitHub settings, under Environments, production, limit deployment
+   branches to `main`, then add the environment secrets `CLOUDFLARE_API_TOKEN` and
+   `CLOUDFLARE_ACCOUNT_ID`.
 3. For OGS sign-in, register an app as above with
    `https://<your address>/ogs-callback`, and add its client ID there as the
-   variable `OGS_CLIENT_ID`.
+   environment variable `OGS_CLIENT_ID`.
 
 ## Rules
 
