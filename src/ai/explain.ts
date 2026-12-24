@@ -9,6 +9,9 @@ export interface Reason {
   stones: number[]
 }
 
+/** Shown when nothing can be proved, so that silence does not look like a fault. */
+export const NO_REASON = 'I cannot give a simple reason for this one.'
+
 /** What KataGo says about a move that lost points. */
 export interface Evidence {
   loss: number
