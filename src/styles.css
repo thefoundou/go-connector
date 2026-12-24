@@ -63,7 +63,9 @@ main { padding: 0.5rem clamp(0.5rem, 3vw, 2rem) 2rem; }
 .own-white { fill: #fff; }
 .ringed { fill: none; stroke: #c22f1f; stroke-width: 1; pointer-events: none; }
 .mark circle { fill: var(--wood); }
+.mark.next circle { stroke: #2c1c04; stroke-width: 0.5; }
 .mark text { font-size: 4.6px; font-weight: 700; text-anchor: middle; fill: #2c1c04; }
+.mark.next text { font-size: 3.8px; }
 .cursor { fill: none; stroke: #0b4a86; stroke-width: 0.8; }
 
 .sub { color: var(--muted); }

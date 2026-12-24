@@ -17,6 +17,8 @@ interface Props {
   pending?: number | null
   /** Short labels on empty points, such as branches to explore. */
   marks?: ReadonlyMap<number, string>
+  /** The marked point that is the next move on this line. Its mark gets a ring. */
+  nextMove?: number
   /** Stones to ring, because the text beside the board is about them. */
   ringed?: number[]
   onPoint?: (at: number) => void
@@ -24,7 +26,7 @@ interface Props {
 
 const CELL = 10
 
-export function BoardView({ size, board, last, dead = [], owner, preview, pending, marks, ringed = [], onPoint }: Props) {
+export function BoardView({ size, board, last, dead = [], owner, preview, pending, marks, nextMove, ringed = [], onPoint }: Props) {
   const [hover, setHover] = useState<number | null>(null)
   const [cursor, setCursor] = useState<number | null>(null)
   const span = (size + 1) * CELL
@@ -109,9 +111,9 @@ export function BoardView({ size, board, last, dead = [], owner, preview, pendin
         ) : null)}
         {marks && [...marks].map(([at, text]) =>
           at !== PASS && !board[at] ? (
-            <g key={at} className="mark" aria-hidden="true">
-              <circle cx={px(at)} cy={py(at)} r="3.2" />
-              <text x={px(at)} y={py(at) + 1.6}>{text}</text>
+            <g key={at} className={at === nextMove ? 'mark next' : 'mark'} aria-hidden="true">
+              <circle cx={px(at)} cy={py(at)} r={at === nextMove ? 4.2 : 3.2} />
+              <text x={px(at)} y={py(at) + (at === nextMove ? 1.35 : 1.6)}>{text}</text>
             </g>
           ) : null,
         )}

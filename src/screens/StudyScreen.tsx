@@ -211,7 +211,8 @@ export function StudyScreen() {
   const onMain = path.every((id, i) => i === 0 || nodeOf(study, path[i - 1]).children[0] === id)
   const score = counting && dead ? areaScore(pos.board, game.size, game.komi, dead) : null
   const lead = score ? score.black - score.white : 0
-  // Letters show the branches already explored, but would give the answer away while practising.
+  // The next move on this line shows its move number, ringed, and other branches show letters.
+  // Both would give the answer away while practising.
   const found = analysis && analysis !== 'working' ? analysis : null
   const lost = found?.lastLoss ?? 0
   const explained: Reason[] = !found ? [] : [
@@ -224,10 +225,11 @@ export function StudyScreen() {
   const noReason = 'I cannot give a simple reason for this one.'
   const ringed = (found ? explained : tried ? proof : retrying ? shownHints.toReversed() : []).find((r) => r.stones.length)?.stones
   const marks = practice || (retrying && !found) ? undefined : new Map<number, string>(
-    // Numbers while showing KataGo's moves, so the two cannot be confused.
+    // KataGo's moves replace them, as plain numbers without a ring, so the two cannot be confused.
     found ? found.best.map((m, i) => [m.at, String(i + 1)])
-      : node.children.map((id, i) => [nodeOf(study, id).move!, String.fromCharCode(65 + (i % 26))]),
+      : node.children.map((id, i) => [nodeOf(study, id).move!, i ? String.fromCharCode(65 + ((i - 1) % 26)) : String(game.moves.length + 1)]),
   )
+  const nextMove = marks && !found && node.children.length ? nodeOf(study, node.children[0]).move : undefined
   const canPlay = !counting && myTurn && !tried
   const line =
     practice?.resigned ? 'The computer resigned'
@@ -245,7 +247,7 @@ export function StudyScreen() {
   return (
     <div className="play">
       <BoardView
-        size={game.size} board={pos.board} last={node.move ?? null} marks={marks} ringed={ringed}
+        size={game.size} board={pos.board} last={node.move ?? null} marks={marks} nextMove={nextMove} ringed={ringed}
         dead={dead ?? []} owner={score?.owner}
         preview={canPlay ? pos.turn : null}
         onPoint={canPlay ? play : undefined}
