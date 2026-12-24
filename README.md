@@ -41,7 +41,8 @@ npm start          # serve dist/ and the game server on one port (8787)
 - **OGS**: watch a public game by link or number, or sign in to play your own
   active games. Your finished games are listed too, with the final board: step
   through one, or open it in Study, which counts area whatever rules the game used.
-  Where OGS has a KataGo review, the list shows roughly how many moves were good.
+  Where OGS has a KataGo review, the list shows roughly how many moves were good, and
+  each game its costliest moves. With your own KataGo, Study lets you retry those.
   Starting new OGS games still happens on online-go.com.
 
 ## Signing in to OGS

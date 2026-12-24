@@ -1,6 +1,7 @@
 /** The final board of a finished OGS game, and how many good moves each side made. */
-import { type Color, BLACK, WHITE, other } from '../go/board.ts'
-import { type OgsGameData, decodePoints, freeHandicap, fromGameData, ogsPosition } from './game.ts'
+import { type Moment, costliest, spread } from '../ai/review.ts'
+import { type Color, BLACK, PASS, WHITE, other } from '../go/board.ts'
+import { type OgsGame, type OgsGameData, decodePoints, freeHandicap, fromGameData, ogsPosition } from './game.ts'
 
 export interface Summary {
   size: number
@@ -55,4 +56,23 @@ export function goodMoves(scores: number[], { moves, free, first }: Pick<Summary
   }
   const [black, white] = [count[BLACK], count[WHITE]]
   return black[1] < ENOUGH || white[1] < ENOUGH ? null : { black: black[0] / black[1], white: white[0] / white[1] }
+}
+
+/**
+ * OGS's quick scores can be a point or two out, which hardly matters for losses this
+ * big: KataGo's own longer look agreed with 24 of 25 of them.
+ */
+export const BIG_LOSS = 5
+
+/** The three costliest moves, each from a different part of the game. Null when the review does not fit it. */
+export function costlyMoves(scores: number[], { data, moves }: OgsGame, side: Color | null): Moment[] | null {
+  // Moves with their own colour may not alternate, so there is no telling whose each loss is.
+  if (scores.length !== moves.length + 1 || moves.some((m) => m.color)) return null
+  const free = freeHandicap(data)
+  // The passes that end a game are not mistakes.
+  let last = moves.length
+  while (last > free && moves[last - 1].at === PASS) last--
+  const first = free || data.initial_player === 'white' ? WHITE : BLACK
+  const found = costliest(scores.slice(free, last + 1), first, side).filter((m) => m.loss >= BIG_LOSS)
+  return spread(found).slice(0, 3).map((m) => ({ ...m, move: m.move + free }))
 }

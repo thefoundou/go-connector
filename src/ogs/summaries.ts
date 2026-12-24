@@ -55,9 +55,7 @@ export function findSummary(origin: string, game: { id: number; ended: string; r
   const rate = (s: Summary) => {
     if (!live || !game.rated || s.rating !== undefined) return
     drop = pacer.add(async () => {
-      const reviews: any[] = await get(`${origin}/api/v1/games/${game.id}/ai_reviews`)
-      const usable = reviews.filter((r) => String(r.engine).startsWith('katago'))
-      const review = usable.find((r) => r.type === 'full') ?? usable.find((r) => r.type === 'fast')
+      const review = await findReview(origin, game.id)
       if (review) {
         const scores = await reviewScores(origin, game.id, review)
         // No answer is not the same as no review, so ask again another time.
@@ -83,12 +81,40 @@ export function findSummary(origin: string, game: { id: number; ended: string; r
   }
 }
 
+interface Review {
+  id: number
+  uuid: string
+}
+
+async function findReview(origin: string, gameId: number): Promise<Review | undefined> {
+  const reviews: any[] = await get(`${origin}/api/v1/games/${gameId}/ai_reviews`)
+  const usable = reviews.filter((r) => String(r.engine).startsWith('katago'))
+  return usable.find((r) => r.type === 'full') ?? usable.find((r) => r.type === 'fast')
+}
+
+/**
+ * How far Black is ahead after each move of a finished game, or null when OGS has no
+ * review. Stays silent when OGS does not answer. Returns a way to stop.
+ */
+export function findScores(origin: string, gameId: number, found: (scores: number[] | null) => void): () => void {
+  let live = true
+  const drop = pacer.add(async () => {
+    const review = await findReview(origin, gameId)
+    const scores = review && (await reviewScores(origin, gameId, review))
+    if (live && (scores || !review)) found(scores ?? null)
+  }, true)
+  return () => {
+    live = false
+    drop()
+  }
+}
+
 /** The review server for each OGS site. Both are in public/_headers too. */
 export const reviewServer = (origin: string) =>
   origin.includes('beta.') ? 'wss://beta-ai.online-go.com/ws' : 'wss://ai.online-go.com/ws'
 
 /** How far Black is ahead after each move, or null when the review server does not say. */
-function reviewScores(origin: string, gameId: number, review: { id: number; uuid: string }): Promise<number[] | null> {
+function reviewScores(origin: string, gameId: number, review: Review): Promise<number[] | null> {
   return new Promise((ok) => {
     const ws = new WebSocket(reviewServer(origin))
     const finish = (scores: number[] | null) => {

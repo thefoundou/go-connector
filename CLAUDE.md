@@ -38,7 +38,8 @@ Run `npm test` and `npm run build` before calling a change done.
   and never log tokens.
 - The browser asks OGS directly for finished games' boards and reviews
   (`src/ogs/summaries.ts`), because OGS limits requests per address and visitors would
-  share the server's. Keep them going through its `Pacer`.
+  share the server's. Keep them going through its `Pacer`. Quick reviews are sound for
+  losses of 5 points or more (`BIG_LOSS`), but rarely say what the better move was.
 - KataGo is optional: everything must still work when `/config` says `engine: null`.
   `server/engineApi.ts` replays each game before the engine sees it, and sets the
   search size itself. Do not let the browser choose it.
