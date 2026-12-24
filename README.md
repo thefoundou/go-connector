@@ -51,9 +51,12 @@ Set `OGS_ORIGIN=https://beta.online-go.com` to use the OGS test site, which need
 its own client ID.
 
 Watching games was checked against messages and pages from the live site, and some
-of those games are now test data. Signing in and playing moves have only been
-tested with a stand-in server. Ranks are the ones players had when the game began,
-so they can differ from the current rank OGS shows.
+of those games are now test data. Signing in and playing a move have been tried by
+hand on the live site. Ranks are the ones players had when the game began, so they
+can differ from the current rank OGS shows.
+
+If OGS refuses the sign-in, check the app you registered: `invalid_client` can mean it
+is not public, and `unauthorized_client` that its grant is not authorization code.
 
 ## KataGo (optional)
 

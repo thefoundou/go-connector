@@ -47,9 +47,9 @@ Run `npm test` and `npm run build` before calling a change done.
 
 ## Known gaps
 
-- OGS: watching was checked against recorded live messages, but the whole app has
-  not been run against the live site. Sign-in, playing, undo and Canadian time are
-  unchecked.
+- OGS: on the live site, a real account has signed in, listed and opened its games,
+  reloaded, played a move and signed out. Passing, resigning, marking dead stones,
+  undo, Canadian time and signing in from `localhost` are unchecked.
 - On the Node server, friend games live in memory, so a restart ends them.
-- The app is live at https://go-connector.ryanfoundoulis.workers.dev, without OGS
-  sign-in until `OGS_CLIENT_ID` is set.
+- The app is live at https://go-connector.ryanfoundoulis.workers.dev, with OGS
+  sign-in.
