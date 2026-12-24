@@ -49,7 +49,8 @@ Run `npm test` and `npm run build` before calling a change done.
 
 - OGS: on the live site, a real account has signed in, listed and opened its games,
   reloaded, played a move and signed out. Passing, resigning, marking dead stones,
-  undo, Canadian time and signing in from `localhost` are unchecked.
+  undo, Canadian time and signing in from `localhost` are unchecked. The list of
+  finished games was checked with real games but a stand-in sign-in.
 - On the Node server, friend games live in memory, so a restart ends them.
 - The app is live at https://go-connector.ryanfoundoulis.workers.dev, with OGS
   sign-in.

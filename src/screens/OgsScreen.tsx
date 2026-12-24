@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import {
   type AppConfig, type OgsActiveGame, type OgsUser, getActiveGames, getConfig, getUser, isSignedIn, signOut, startSignIn,
 } from '../ogs/auth.ts'
+import { PastGames } from '../ui/PastGames.tsx'
 import { Notice } from '../ui/SetupFields.tsx'
 import { OgsGameScreen } from './OgsGameScreen.tsx'
 
@@ -52,7 +53,7 @@ export function OgsScreen({ gameId, signInError }: { gameId: number | null; sign
               Signed in as <strong>{user.username}</strong>.{' '}
               <button className="link" onClick={() => { void signOut(); setUser(null); setGames(null) }}>Sign out</button>
             </p>
-            <h2>Your games</h2>
+            <h2>Games in progress</h2>
             {!games ? <p>Loading…</p>
               : !games.length ? <p>You have no games in progress. Start one on online-go.com and it will show up here.</p>
               : (
@@ -79,6 +80,7 @@ export function OgsScreen({ gameId, signInError }: { gameId: number | null; sign
         </label>
         <button disabled={!wanted}>Open</button>
       </form>
+      {user && <PastGames user={user} />}
     </div>
   )
 }

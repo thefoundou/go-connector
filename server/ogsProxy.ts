@@ -1,7 +1,7 @@
 /**
  * Forwards the few OGS REST calls the app needs. Going through our own server
  * avoids depending on OGS allowing cross-origin requests from this site.
- * Only these exact paths are forwarded, and nothing is logged or stored.
+ * Only these exact paths are forwarded, query included, and nothing is logged or stored.
  * Used by the Node server and on Cloudflare.
  */
 const ALLOWED = [
@@ -9,9 +9,12 @@ const ALLOWED = [
   { method: 'POST', path: /^\/oauth2\/revoke_token\/$/ },
   { method: 'GET', path: /^\/api\/v1\/ui\/config$/ },
   { method: 'GET', path: /^\/api\/v1\/ui\/overview$/ },
+  // A player's finished games, newest first. Same as `pastGamesPath` in src/ogs/history.ts.
+  { method: 'GET', path: /^\/api\/v1\/players\/\d{1,12}\/games\/\?ended__isnull=false&ordering=-ended&page_size=20&page=\d{1,5}$/ },
 ]
 const MAX_BODY = 10_000
 
+/** `path` includes the query, if there is one. */
 export async function proxyToOgs(origin: string, path: string, req: Request): Promise<Response> {
   if (!ALLOWED.some((a) => a.method === req.method && a.path.test(path))) return new Response(null, { status: 404 })
   const headers: Record<string, string> = { accept: 'application/json' }

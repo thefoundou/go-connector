@@ -36,7 +36,9 @@ npm start          # serve dist/ and the game server on one port (8787)
   whole game: it finds the three costliest moves, lets you retry each one, and says
   why a move was bad when it can.
 - **OGS**: watch a public game by link or number, or sign in to play your own
-  active games. Starting new OGS games still happens on online-go.com.
+  active games. Your finished games are listed too: step through one, or open it in
+  Study, which counts area whatever rules the game used. Starting new OGS games still
+  happens on online-go.com.
 
 ## Signing in to OGS
 
@@ -114,7 +116,7 @@ OGS games follow whatever rules OGS applies.
 | `server/rooms.ts` | Keeps friend games in memory for the Node server. |
 | `worker/` | The hosted server, with friend games as Durable Objects. |
 | `server/katago.ts`, `server/engineApi.ts` | Runs KataGo and answers move and analysis requests. |
-| `server/ogsProxy.ts` | Forwards four OGS REST calls and nothing else. |
+| `server/ogsProxy.ts` | Forwards five OGS REST calls and nothing else. |
 
 On the Node server, friend games live in memory, so restarting it ends them. The
 Cloudflare version keeps them.
