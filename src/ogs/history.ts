@@ -13,6 +13,7 @@ export interface PastGame {
   size: string
   /** ISO time. */
   ended: string
+  cancelled: boolean
 }
 
 /** The proxy forwards exactly this, so change both together. */
@@ -30,13 +31,16 @@ export function readPastGame(g: any, userId: number): PastGame {
     result: resultText(g, me),
     size: `${g.width}×${g.height}`,
     ended: g.ended,
+    cancelled: isCancelled(g),
   }
 }
+
+const isCancelled = (g: any) => /^cancel/i.test(String(g.outcome ?? ''))
 
 function resultText(g: any, me: Color | null): string {
   const outcome = String(g.outcome ?? '')
   // OGS names a loser for these too, but nobody lost.
-  if (/^cancel/i.test(outcome)) return 'Cancelled'
+  if (isCancelled(g)) return 'Cancelled'
   const by = outcome ? ` by ${outcome.toLowerCase()}` : ''
   const note = g.annulled ? ' (annulled)' : ''
   if (Boolean(g.black_lost) === Boolean(g.white_lost)) return `No winner${note}`

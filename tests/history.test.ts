@@ -13,10 +13,10 @@ const game = (more: Partial<OgsGameData>) =>
 
 describe('finished OGS games', () => {
   it('tells the result from the player\'s side', () => {
-    expect(readPastGame(listed(), 1)).toEqual({ id: 7, title: 'vs bob', side: BLACK, result: 'Lost by 28.5 points', size: '19×19', ended: '2026-12-24T07:08:30Z' })
+    expect(readPastGame(listed(), 1)).toEqual({ id: 7, title: 'vs bob', side: BLACK, result: 'Lost by 28.5 points', size: '19×19', ended: '2026-12-24T07:08:30Z', cancelled: false })
     expect(readPastGame(listed({ outcome: 'Resignation' }), 2)).toMatchObject({ title: 'vs ann', side: WHITE, result: 'Won by resignation' })
     expect(readPastGame(listed({ outcome: 'Timeout', annulled: true }), 2).result).toBe('Won by timeout (annulled)')
-    expect(readPastGame(listed({ outcome: 'Cancellation', annulled: true }), 1).result).toBe('Cancelled')
+    expect(readPastGame(listed({ outcome: 'Cancellation', annulled: true }), 1)).toMatchObject({ result: 'Cancelled', cancelled: true })
     expect(readPastGame(listed({ black_lost: false }), 1).result).toBe('No winner')
     expect(readPastGame(listed({ rengo: true }), 1)).toMatchObject({ title: 'ann vs bob', side: null, result: 'White won by 28.5 points' })
   })

@@ -2,6 +2,7 @@
 
 import type { EngineInfo } from '../engineProtocol.ts'
 import { type PastGame, pastGamesPath, readPastGame } from './history.ts'
+import { forgetSummaries } from './summaries.ts'
 
 export interface AppConfig {
   ogsOrigin: string
@@ -97,6 +98,7 @@ export async function finishSignIn(search: string) {
 export async function signOut() {
   const token = storedToken()
   localStorage.removeItem(TOKEN)
+  forgetSummaries()
   if (!token) return
   const { ogsClientId } = await getConfig()
   await fetch('/ogs-api/oauth2/revoke_token/', {

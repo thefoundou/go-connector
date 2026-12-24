@@ -80,7 +80,7 @@ export function OgsScreen({ gameId, signInError }: { gameId: number | null; sign
         </label>
         <button disabled={!wanted}>Open</button>
       </form>
-      {user && <PastGames user={user} />}
+      {user && config && <PastGames user={user} origin={config.ogsOrigin} />}
     </div>
   )
 }
