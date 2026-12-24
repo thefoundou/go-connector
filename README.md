@@ -39,7 +39,10 @@ npm start          # serve dist/ and the game server on one port (8787)
   them on later days. A good first answer moves one further out, and a miss brings it
   back tomorrow. They are kept in your browser.
 - **OGS**: watch a public game by link or number, or sign in to play your own
-  active games. Starting new OGS games still happens on online-go.com.
+  active games. Your finished games are listed too, with the final board: step
+  through one, or open it in Study, which counts area whatever rules the game used.
+  Where OGS has a KataGo review, the list shows roughly how many moves were good.
+  Starting new OGS games still happens on online-go.com.
 
 ## Signing in to OGS
 
@@ -54,9 +57,12 @@ Set `OGS_ORIGIN=https://beta.online-go.com` to use the OGS test site, which need
 its own client ID.
 
 Watching games was checked against messages and pages from the live site, and some
-of those games are now test data. Signing in and playing moves have only been
-tested with a stand-in server. Ranks are the ones players had when the game began,
-so they can differ from the current rank OGS shows.
+of those games are now test data. Signing in and playing a move have been tried by
+hand on the live site. Ranks are the ones players had when the game began, so they
+can differ from the current rank OGS shows.
+
+If OGS refuses the sign-in, check the app you registered: `invalid_client` can mean it
+is not public, and `unauthorized_client` that its grant is not authorization code.
 
 ## KataGo (optional)
 
@@ -114,7 +120,7 @@ OGS games follow whatever rules OGS applies.
 | `server/rooms.ts` | Keeps friend games in memory for the Node server. |
 | `worker/` | The hosted server, with friend games as Durable Objects. |
 | `server/katago.ts`, `server/engineApi.ts` | Runs KataGo and answers move and analysis requests. |
-| `server/ogsProxy.ts` | Forwards four OGS REST calls and nothing else. |
+| `server/ogsProxy.ts` | Forwards five OGS REST calls and nothing else. |
 
 On the Node server, friend games live in memory, so restarting it ends them. The
 Cloudflare version keeps them.

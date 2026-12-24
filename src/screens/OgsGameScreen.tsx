@@ -6,9 +6,11 @@ import {
   type OgsClock, type OgsGame, type OgsGameData, addMove, clockText, decodePoints, encodePoint, fromGameData, ogsPosition,
   pauseNote, rankText,
 } from '../ogs/game.ts'
+import { toStudyGame } from '../ogs/history.ts'
 import { OgsSocket } from '../ogs/socket.ts'
 import { BoardView } from '../ui/BoardView.tsx'
 import { Players } from '../ui/Players.tsx'
+import { openInStudy } from '../ui/studyInbox.ts'
 
 export function OgsGameScreen({ id, origin, user }: { id: number; origin: string; user: OgsUser | null }) {
   const [game, setGame] = useState<OgsGame | null>(null)
@@ -17,6 +19,8 @@ export function OgsGameScreen({ id, origin, user }: { id: number; origin: string
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState<number | null>(null)
   const [resigning, setResigning] = useState(false)
+  /** How many moves of a finished game to show, or null for all of them. */
+  const [step, setStep] = useState<number | null>(null)
   const [, tick] = useState(0)
   const socket = useRef<OgsSocket | null>(null)
 
@@ -66,7 +70,11 @@ export function OgsGameScreen({ id, origin, user }: { id: number; origin: string
     }
   }, [id, origin, user])
 
-  const pos = useMemo(() => (game ? ogsPosition(game) : null), [game])
+  const finished = game?.phase === 'finished'
+  const total = game?.moves.length ?? 0
+  const shown = finished ? Math.min(step ?? total, total) : total
+  const pos = useMemo(() => (game ? ogsPosition({ ...game, moves: game.moves.slice(0, shown) }) : null), [game, shown])
+  const forStudy = useMemo(() => (game && finished ? toStudyGame(game) : null), [game, finished])
 
   if (!game || !pos)
     return (
@@ -121,7 +129,7 @@ export function OgsGameScreen({ id, origin, user }: { id: number; origin: string
   return (
     <div className="play">
       <BoardView
-        size={size} board={pos.board} last={pos.last} dead={phase === 'play' ? [] : removed}
+        size={size} board={pos.board} last={pos.last} dead={phase === 'play' || shown < total ? [] : removed}
         preview={myTurn ? pos.turn : null} pending={myTurn ? pending : null}
         onPoint={myTurn || removing ? onPoint : undefined}
       />
@@ -136,7 +144,27 @@ export function OgsGameScreen({ id, origin, user }: { id: number; origin: string
           black={info(BLACK)} white={info(WHITE)}
         />
         {error && <p className="error" role="alert">{error}</p>}
-        {me === null && <p>You are watching this game.</p>}
+        {finished && (
+          <>
+            <p className="sub">
+              {!shown ? 'Starting position'
+                : `Move ${shown} of ${total}: ${colorName(pos.mover!)} ${pos.last === PASS ? 'passed' : `played ${pointName(pos.last!, size)}`}`}
+            </p>
+            <input
+              type="range" className="scrub" aria-label="Move" min={0} max={total} value={shown}
+              onChange={(e) => setStep(Number(e.target.value))}
+            />
+            <div className="actions" role="group" aria-label="Step through moves">
+              <button disabled={!shown} onClick={() => setStep(0)}>Start</button>
+              <button disabled={!shown} onClick={() => setStep(shown - 1)}>Back</button>
+              <button disabled={shown === total} onClick={() => setStep(shown + 1)}>Next</button>
+              <button disabled={shown === total} onClick={() => setStep(total)}>End</button>
+            </div>
+            {forStudy ? <button onClick={() => openInStudy(forStudy, me)}>Open this game in Study</button>
+              : <p className="sub">Study cannot open this game, because of its board size or rules.</p>}
+          </>
+        )}
+        {me === null && !finished && <p>You are watching this game.</p>}
         {me !== null && running && (
           <>
             <button className="primary" disabled={!myTurn || pending === null} onClick={() => pending !== null && play(pending)}>

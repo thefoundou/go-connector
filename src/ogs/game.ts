@@ -98,6 +98,10 @@ export const addMove = (g: OgsGame, raw: unknown): OgsGame => ({
   moves: [...g.moves, readMove(raw, g.data.width)],
 })
 
+/** How many of the first moves are handicap stones that Black places freely. */
+export const freeHandicap = (data: OgsGameData) =>
+  data.free_handicap_placement && (data.handicap ?? 0) > 1 ? data.handicap! : 0
+
 /**
  * Whose turn it is comes from the handicap setup: with free placement Black
  * plays all the handicap stones first, otherwise they are already on the board.
@@ -109,11 +113,13 @@ export function ogsPosition(g: OgsGame) {
   for (const at of decodePoints(data.initial_state?.black, size)) board[at] = BLACK
   for (const at of decodePoints(data.initial_state?.white, size)) board[at] = WHITE
   const captures: [number, number, number] = [0, 0, 0]
-  const free = data.free_handicap_placement && (data.handicap ?? 0) > 1 ? data.handicap! : 0
+  const free = freeHandicap(data)
+  let mover: Color | null = null
   let turn: Color = data.initial_player === 'white' ? WHITE : BLACK
 
   g.moves.forEach((m, i) => {
     const color = m.color ?? turn
+    mover = color
     if (m.at !== PASS) {
       // Some OGS rule sets allow suicide, so this replays instead of judging.
       const r = place(board, size, m.at, color)
@@ -123,7 +129,7 @@ export function ogsPosition(g: OgsGame) {
     }
     turn = i + 1 < free ? BLACK : other(color)
   })
-  return { board, turn, captures, last: g.moves.at(-1)?.at ?? null }
+  return { board, turn, captures, last: g.moves.at(-1)?.at ?? null, mover: mover as Color | null }
 }
 
 /** When the clock stopped, or null while it runs. */

@@ -37,13 +37,13 @@ export function createApp(options: { ogsOrigin: string; ogsClientId: string; eng
   const rooms = new Rooms()
 
   const server = createServer(async (req, res) => {
-    const { pathname } = new URL(req.url ?? '/', 'http://localhost')
+    const { pathname, search } = new URL(req.url ?? '/', 'http://localhost')
     if (pathname === '/config') {
       res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ...config, engine: engine && { human: engine.human } }))
       return
     }
     if (pathname.startsWith('/ogs-api/')) {
-      const r = await proxyToOgs(options.ogsOrigin, pathname.slice('/ogs-api'.length), toRequest(req))
+      const r = await proxyToOgs(options.ogsOrigin, pathname.slice('/ogs-api'.length) + search, toRequest(req))
       res.writeHead(r.status, Object.fromEntries(r.headers)).end(await r.text())
       return
     }
