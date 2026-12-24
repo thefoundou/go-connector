@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Thinker } from '../ai/client.ts'
+import type { Change } from '../ai/review.ts'
 import { type Color, BLACK, WHITE, colorName, other, pointName } from '../go/board.ts'
 import { turnOf } from '../go/game.ts'
 import { type Study, gameAt, lineThrough } from '../go/study.ts'
@@ -10,6 +11,10 @@ import { Choice } from './SetupFields.tsx'
 export interface KeyMoment {
   id: string
   loss: number
+  /** KataGo's line instead of this move, and its line punishing it. */
+  better?: number[]
+  reply?: number[]
+  change?: Change | null
 }
 
 /** "White E5", for the move that led to a node. */
@@ -48,7 +53,7 @@ export function ReviewPanel({ study, open, at, side, onSide, moments, solved, on
     setError(null)
     thinker.current!.review(gameAt(study, line.at(-1)!), side, setProgress, (found) => {
       setProgress(null)
-      onDone(found.map((m) => ({ id: line[m.move], loss: m.loss })))
+      onDone(found.map(({ move, ...m }) => ({ ...m, id: line[move] })))
     }, (message) => {
       setProgress(null)
       setError(message)
@@ -105,6 +110,11 @@ interface RetryProps {
   moment: KeyMoment
   /** Null until a move has been tried. */
   verdict: Verdict | null
+  /** Why, when it can be proved. */
+  reasons: string[]
+  /** The hints asked for so far. */
+  hints: string[]
+  onHint?: () => void
   /** Set when there is a moment after this one. */
   onNext?: () => void
   onAgain: () => void
@@ -113,7 +123,7 @@ interface RetryProps {
   onLeave: () => void
 }
 
-export function RetryPanel({ study, moment, verdict, onNext, onAgain, onAnswer, answer, onLeave }: RetryProps) {
+export function RetryPanel({ study, moment, verdict, reasons, hints, onHint, onNext, onAgain, onAnswer, answer, onLeave }: RetryProps) {
   const { color, name } = describeMove(study, moment.id)
   const lost = points(moment.loss)
   return (
@@ -128,9 +138,12 @@ export function RetryPanel({ study, moment, verdict, onNext, onAgain, onAnswer, 
             : <><strong>Not this one.</strong> That loses about {points(verdict.loss)}.</>}
         </p>
       )}
+      {verdict && reasons.map((r) => <p key={r}>{r}</p>)}
+      {hints.length > 0 && <ul className="hints">{hints.map((h) => <li key={h}>{h}</li>)}</ul>}
       <div className="actions">
         {verdict && <button className={verdict.kind === 'good' ? undefined : 'primary'} onClick={onAgain}>Try again</button>}
         {onNext && <button className={verdict?.kind === 'good' ? 'primary' : undefined} onClick={onNext}>Next one</button>}
+        {onHint && <button onClick={onHint}>{hints.length ? 'Another hint' : 'Give me a hint'}</button>}
         <button disabled={answer !== 'hidden'} onClick={onAnswer}>{answer === 'working' ? 'Looking…' : 'Show the best moves'}</button>
         <button onClick={onLeave}>Back to the study</button>
       </div>

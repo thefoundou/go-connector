@@ -67,10 +67,11 @@ describe('analysis', () => {
     expect(body).toEqual({
       lead: -4, lastLoss: 7,
       best: [{ at: D4, loss: 0, line: [D4, 40] }, { at: 8, loss: 2, line: [8] }],
+      instead: [D4, 40], change: null,
     })
   })
   it('has no last move at the start', async () => {
-    expect((await post('analysis', { game: game() })).body.lastLoss).toBeNull()
+    expect((await post('analysis', { game: game() })).body).toMatchObject({ lastLoss: null, instead: null })
   })
   it('sends set-up stones, colours and rules the way KataGo expects', async () => {
     const spy = vi.spyOn(engine, 'query')
@@ -84,6 +85,7 @@ describe('analysis', () => {
 })
 
 describe('whole-game review', () => {
+  const lines = { better: [D4, 40], reply: [D4, 40], change: null }
   const ten = [0, 1, 2, 3, 4, 5, 6, 7, 40, 41]
   /** Every line of the answer. */
   const review = async (body: unknown) => {
@@ -93,20 +95,20 @@ describe('whole-game review', () => {
     return { status: r.status, lines: (await r.text()).trim().split('\n').map((l) => JSON.parse(l)) }
   }
   it('finds the costliest moves, trusting the longer look', async () => {
-    const { status, lines } = await review({ game: game(6, ten), side: null })
+    const { status, lines: said } = await review({ game: game(6, ten), side: null })
     expect(status).toBe(200)
     // Move 2 cost 6 points, but it is right next to a costlier one.
-    expect(lines.at(-1)).toEqual({ moments: [{ move: 3, loss: 12 }, { move: 9, loss: 3.5 }] })
-    const shares = lines.slice(0, -1).map((l) => l.progress)
+    expect(said.at(-1)).toEqual({ moments: [{ move: 3, loss: 12, ...lines }, { move: 9, loss: 3.5, ...lines }] })
+    const shares = said.slice(0, -1).map((l) => l.progress)
     expect(shares.length).toBeGreaterThan(10)
     expect(shares).toEqual(shares.toSorted((a, b) => a - b))
     expect(shares.at(-1)).toBe(1)
   })
   it('looks at one side when asked', async () => {
     const found = async (side: number) => (await review({ game: game(6, ten), side })).lines.at(-1).moments
-    expect(await found(1)).toEqual([{ move: 3, loss: 12 }, { move: 9, loss: 3.5 }])
+    expect(await found(1)).toEqual([{ move: 3, loss: 12, ...lines }, { move: 9, loss: 3.5, ...lines }])
     // Move 6 looked like White's biggest loss at first glance, but was not one.
-    expect(await found(2)).toEqual([{ move: 2, loss: 6 }])
+    expect(await found(2)).toEqual([{ move: 2, loss: 6, ...lines }])
   })
   it('leaves out the passes that end a game', async () => {
     const spy = vi.spyOn(engine, 'query')

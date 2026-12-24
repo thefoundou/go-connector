@@ -1,10 +1,10 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Reply } from '../src/ai/engine.ts'
-import { type Moment, WORTH_REVIEWING, costliest, spread } from '../src/ai/review.ts'
+import { type Moment, WORTH_REVIEWING, costliest, spread, whatChanged } from '../src/ai/review.ts'
 import { type Analysis, type KataLevel, type ReviewMessage, KATA_LEVELS } from '../src/engineProtocol.ts'
-import { type Color, BLACK, PASS, WHITE, pointName } from '../src/go/board.ts'
+import { type Color, BLACK, PASS, WHITE, other, pointName } from '../src/go/board.ts'
 import { type Game, type Position, RuleError, newGame, positionAfter, positionOf, whyIllegal } from '../src/go/game.ts'
-import { EngineError, type Katago } from './katago.ts'
+import { EngineError, type Katago, type KataResult } from './katago.ts'
 
 const MAX_BODY = 64 * 1024
 const MAX_MOVES = 1000
@@ -140,12 +140,22 @@ function pickHuman(policy: number[], legal: (at: number) => boolean): number | n
   return options.at(-1)?.at ?? null
 }
 
+/** KataGo's first choice in a position and how it continues. */
+const bestLine = (r: KataResult, size: number) => (r.moveInfos[0]?.pv ?? []).map((p) => readPoint(p, size))
+
+/** What the move between two results changed. `game` must reach at least that far. */
+function changeAt(game: Game, move: number, before: KataResult, after: KataResult) {
+  if (!before.ownership || !after.ownership) return null
+  const pos = positionOf({ ...game, moves: game.moves.slice(0, move) })
+  return whatChanged(pos.board, game.size, game.moves[move - 1], other(pos.turn), before.ownership, after.ownership)
+}
+
 async function analyse(engine: Katago, body: { game?: unknown } | null, signal: AbortSignal): Promise<Analysis> {
   const { game, pos } = readGame(body?.game)
   const n = game.moves.length
   const results = await engine.query({
     ...toQuery(game),
-    maxVisits: 120, analysisPVLen: 7,
+    maxVisits: 120, analysisPVLen: 7, includeOwnership: true,
     // The position before the last move shows how much that move gave up.
     analyzeTurns: n ? [n - 1, n] : [0],
   }, signal)
@@ -164,6 +174,8 @@ async function analyse(engine: Katago, body: { game?: unknown } | null, signal: 
     })).sort((a, b) => a.loss - b.loss),
     // The other player made the last move.
     lastLoss: n ? Math.max(0, (results[0].rootInfo.scoreLead - lead) * -mover) : null,
+    instead: n ? bestLine(results[0], game.size) : null,
+    change: n ? changeAt(game, n, results[0], now) : null,
   }
 }
 
@@ -184,30 +196,36 @@ async function review(
   if (reviews >= MAX_REVIEWS) throw new EngineError('KataGo is busy with other reviews. Try again in a minute.')
 
   const first = game.setup?.toPlay ?? BLACK
-  const query = { ...toQuery(game), analysisPVLen: 1, priority: -1 }
-  /** Black's lead after each move in `turns`. */
-  const leadsAt = async (turns: number[], maxVisits: number, numSearchThreads: number, from: number, to: number) => {
-    const leads: number[] = []
-    const results = await engine.query({ ...query, analyzeTurns: turns, maxVisits, overrideSettings: { numSearchThreads } }, signal,
+  const query = { ...toQuery(game), analysisPVLen: 7, priority: -1 }
+  /** One result for each move count in `turns`, at that index. */
+  const look = async (turns: number[], maxVisits: number, numSearchThreads: number, from: number, to: number, includeOwnership = false) => {
+    const at: KataResult[] = []
+    const results = await engine.query({ ...query, analyzeTurns: turns, maxVisits, includeOwnership, overrideSettings: { numSearchThreads } }, signal,
       (n) => report({ progress: from + ((to - from) * n) / turns.length }))
-    for (const r of results) leads[r.turnNumber] = r.rootInfo.scoreLead
-    return leads
+    for (const r of results) at[r.turnNumber] = r
+    return at
   }
+  /** What each move cost, costliest first. */
+  const costs = (at: KataResult[]) => costliest(Array.from(at, (r) => r?.rootInfo.scoreLead), first, side)
 
   reviews++
   try {
     // A quick look at every move finds the suspects. A longer look at those decides,
     // because quick scores can be several points out. One thread per position is by far
     // the fastest way through a whole game.
-    const quick = await leadsAt(Array.from({ length: last + 1 }, (_, i) => i), 4, 1, 0, 0.4)
-    const suspects = spread(costliest(quick, first, side)).slice(0, 6).filter((m) => m.loss > WORTH_REVIEWING / 2)
+    const quick = await look(Array.from({ length: last + 1 }, (_, i) => i), 4, 1, 0, 0.4)
+    const suspects = spread(costs(quick)).slice(0, 6).filter((m) => m.loss > WORTH_REVIEWING / 2)
     if (!suspects.length) return { moments: [] }
     const turns = [...new Set(suspects.flatMap((m) => [m.move - 1, m.move]))].sort((a, b) => a - b)
-    const careful = await leadsAt(turns, 100, 2, 0.4, 1)
+    const careful = await look(turns, 100, 2, 0.4, 1, true)
     const checked = new Set(suspects.map((m) => m.move))
     return {
-      moments: costliest(careful, first, side)
-        .filter((m) => checked.has(m.move) && m.loss >= WORTH_REVIEWING).slice(0, 3),
+      moments: costs(careful)
+        .filter((m) => checked.has(m.move) && m.loss >= WORTH_REVIEWING).slice(0, 3)
+        .map((m) => ({
+          ...m, better: bestLine(careful[m.move - 1], game.size), reply: bestLine(careful[m.move], game.size),
+          change: changeAt(game, m.move, careful[m.move - 1], careful[m.move]),
+        })),
     }
   } finally {
     reviews--

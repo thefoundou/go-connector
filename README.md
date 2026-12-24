@@ -33,7 +33,8 @@ npm start          # serve dist/ and the game server on one port (8787)
   the computer. Each retry is kept as a branch. One study is kept in your browser.
   Open and save studies as SGF, the usual Go file format. With KataGo, ask for
   the score, the best moves and how many points the last move lost, or review a
-  whole game: it finds the three costliest moves and lets you retry each one.
+  whole game: it finds the three costliest moves, lets you retry each one, and says
+  why a move was bad when it can.
 - **OGS**: watch a public game by link or number, or sign in to play your own
   active games. Starting new OGS games still happens on online-go.com.
 
@@ -83,7 +84,7 @@ OGS games follow whatever rules OGS applies.
 | Path | What it does |
 | --- | --- |
 | `src/go/` | Rules, scoring, study trees and SGF files. No UI or network code; the server uses it too. |
-| `src/ai/` | Computer player (Monte Carlo tree search) in a web worker. |
+| `src/ai/` | Computer player (Monte Carlo tree search) in a web worker, and the reasons given for mistakes. |
 | `src/ogs/` | OGS sign-in, realtime socket and game format. |
 | `src/screens/`, `src/ui/` | One screen per way to play, plus shared pieces. |
 | `server/rooms.ts` | Friend games. Applies the rules itself. |

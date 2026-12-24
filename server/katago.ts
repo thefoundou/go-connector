@@ -20,6 +20,8 @@ export interface KataResult {
   rootInfo: { scoreLead: number; winrate: number; visits: number }
   moveInfos: { move: string; visits: number; scoreLead: number; pv: string[] }[]
   humanPolicy?: number[]
+  /** Who KataGo expects to own each point: 1 for Black, -1 for White. */
+  ownership?: number[]
 }
 
 const CONFIG = fileURLToPath(new URL('./katago.cfg', import.meta.url))

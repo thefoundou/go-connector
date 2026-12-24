@@ -31,6 +31,9 @@ Run `npm test` and `npm run build` before calling a change done.
 - KataGo is optional: everything must still work when `/config` says `engine: null`.
   `server/engineApi.ts` replays each game before the engine sees it, and sets the
   search size itself. Do not let the browser choose it.
+- Reasons for mistakes (`src/ai/explain.ts`): state as fact only what `tactics.ts`
+  can prove. Word anything from KataGo as KataGo's view, and say nothing rather
+  than guess. Hints must never name the best point.
 - `src/ai/engine.ts` has its own fast board. A test checks it against the real
   rules, so keep that passing when changing either one.
 

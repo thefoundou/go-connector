@@ -1,4 +1,4 @@
-import type { Moment } from './ai/review.ts'
+import type { Change, Moment } from './ai/review.ts'
 import type { Color } from './go/board.ts'
 import type { Game } from './go/game.ts'
 
@@ -32,6 +32,10 @@ export interface Analysis {
   best: Candidate[]
   /** Points the last move gave up, or null when there was no move. */
   lastLoss: number | null
+  /** The line KataGo preferred to the last move. */
+  instead: number[] | null
+  /** What the last move changed on the board. */
+  change: Change | null
 }
 
 /** Sent with /config. Null when the server has no KataGo. */

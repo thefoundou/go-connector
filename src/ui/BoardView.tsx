@@ -17,12 +17,14 @@ interface Props {
   pending?: number | null
   /** Short labels on empty points, such as branches to explore. */
   marks?: ReadonlyMap<number, string>
+  /** Stones to ring, because the text beside the board is about them. */
+  ringed?: number[]
   onPoint?: (at: number) => void
 }
 
 const CELL = 10
 
-export function BoardView({ size, board, last, dead = [], owner, preview, pending, marks, onPoint }: Props) {
+export function BoardView({ size, board, last, dead = [], owner, preview, pending, marks, ringed = [], onPoint }: Props) {
   const [hover, setHover] = useState<number | null>(null)
   const [cursor, setCursor] = useState<number | null>(null)
   const span = (size + 1) * CELL
@@ -102,6 +104,9 @@ export function BoardView({ size, board, last, dead = [], owner, preview, pendin
             <rect key={at} x={px(at) - 1.5} y={py(at) - 1.5} width="3" height="3" className={o === BLACK ? 'own-black' : 'own-white'} />
           ) : null,
         )}
+        {ringed.map((at) => board[at] ? (
+          <circle key={at} cx={px(at)} cy={py(at)} r="4.7" className="ringed" />
+        ) : null)}
         {marks && [...marks].map(([at, text]) =>
           at !== PASS && !board[at] ? (
             <g key={at} className="mark" aria-hidden="true">

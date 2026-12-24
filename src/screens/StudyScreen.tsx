@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { type AnyLevel, Thinker, isKata } from '../ai/client.ts'
-import { judge } from '../ai/review.ts'
+import { type Evidence, type Reason, hintsFor, whyBad, whyBetter } from '../ai/explain.ts'
+import { WORTH_REVIEWING, judge } from '../ai/review.ts'
 import type { Analysis } from '../engineProtocol.ts'
 import { type Color, BLACK, PASS, WHITE, colorName, other, pointName } from '../go/board.ts'
 import { positionOf, whyIllegal } from '../go/game.ts'
@@ -60,6 +61,9 @@ export function StudyScreen() {
   const [incoming, setIncoming] = useState(incomingGame)
   const [retrying, setRetrying] = useState<KeyMoment | null>(null)
   const [verdict, setVerdict] = useState<Verdict | null>(null)
+  /** KataGo's answer to a retry, for saying why it fails. */
+  const [evidence, setEvidence] = useState<Evidence | null>(null)
+  const [hintCount, setHintCount] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [notices, setNotices] = useState<string[]>([])
   const [deleting, setDeleting] = useState(false)
@@ -109,10 +113,12 @@ export function StudyScreen() {
     if (at === retrying.id) return setVerdict({ kind: 'same' })
     const t = thinker.current!
     setVerdict({ kind: 'checking' })
-    t.analyse(game, ({ lastLoss }) => {
+    t.analyse(game, ({ lastLoss, best, change }) => {
       const loss = lastLoss ?? 0
       const kind = judge(loss, retrying.loss)
       setVerdict({ kind, loss })
+      // Not what KataGo would rather have played: that is still for the player to find.
+      setEvidence({ loss, reply: best[0]?.line, change })
       if (kind === 'good')
         setSaved((s) => s.review ? { ...s, review: { ...s.review, solved: [...new Set([...s.review.solved, retrying.id])] } } : s)
     }, (message) => {
@@ -187,8 +193,19 @@ export function StudyScreen() {
   const tryMoment = (m: KeyMoment) => {
     setRetrying(m)
     setAnalysis(null)
+    setHintCount(0)
     go(nodeOf(study, m.id).parent!)
   }
+  // Reasons are about the position before the move in question.
+  const earlier = node.parent === null || practice ? null : positionOf(gameAt(study, node.parent))
+  const hints = retrying ? hintsFor(
+    positionOf(gameAt(study, before!)), study.size, retrying,
+  ) : []
+  const shownHints = hints.slice(0, hintCount)
+  const proof: Reason[] =
+    !tried || !verdict || !earlier || verdict.kind === 'checking' ? []
+    : verdict.kind === 'good' ? [whyBetter(earlier, study.size, [node.move!])].filter((r) => r !== null)
+    : whyBad(earlier, study.size, node.move!, verdict.kind === 'same' ? { ...retrying, better: null } : evidence ?? { loss: 0 })
   const nextMoment = retrying && moments?.[moments.findIndex((m) => m.id === retrying.id) + 1]
   const path = pathTo(study, at)
   const onMain = path.every((id, i) => i === 0 || nodeOf(study, path[i - 1]).children[0] === id)
@@ -196,6 +213,16 @@ export function StudyScreen() {
   const lead = score ? score.black - score.white : 0
   // Letters show the branches already explored, but would give the answer away while practising.
   const found = analysis && analysis !== 'working' ? analysis : null
+  const lost = found?.lastLoss ?? 0
+  const explained: Reason[] = !found ? [] : [
+    ...(!retrying && earlier && lost >= WORTH_REVIEWING ? [
+      ...whyBad(earlier, study.size, node.move!, { loss: lost, better: found.instead, reply: found.best[0]?.line, change: found.change }),
+      whyBetter(earlier, study.size, found.instead),
+    ] : []),
+    retrying && whyBetter(pos, study.size, found.best[0]?.line),
+  ].filter((r) => r !== null)
+  const noReason = 'I cannot give a simple reason for this one.'
+  const ringed = (found ? explained : tried ? proof : retrying ? shownHints.toReversed() : []).find((r) => r.stones.length)?.stones
   const marks = practice || (retrying && !found) ? undefined : new Map<number, string>(
     // Numbers while showing KataGo's moves, so the two cannot be confused.
     found ? found.best.map((m, i) => [m.at, String(i + 1)])
@@ -218,7 +245,7 @@ export function StudyScreen() {
   return (
     <div className="play">
       <BoardView
-        size={game.size} board={pos.board} last={node.move ?? null} marks={marks}
+        size={game.size} board={pos.board} last={node.move ?? null} marks={marks} ringed={ringed}
         dead={dead ?? []} owner={score?.owner}
         preview={canPlay ? pos.turn : null}
         onPoint={canPlay ? play : undefined}
@@ -261,14 +288,16 @@ export function StudyScreen() {
         ) : retrying ? (
           <>
             <RetryPanel
-              study={study} moment={retrying} verdict={verdict}
+              study={study} moment={retrying} verdict={verdict} hints={tried ? [] : shownHints.map((h) => h.text)}
+              reasons={proof.length || !verdict || verdict.kind === 'good' || verdict.kind === 'checking' ? proof.map((r) => r.text) : [noReason]}
+              onHint={!tried && hintCount < hints.length && !found ? () => setHintCount(hintCount + 1) : undefined}
               onAgain={() => go(before!)}
               onNext={nextMoment ? () => tryMoment(nextMoment) : undefined}
               onAnswer={() => { if (tried) go(before!); setWantsAnswer(true) }}
               answer={tried || !analysis ? 'hidden' : analysis === 'working' ? 'working' : 'shown'}
               onLeave={() => { setRetrying(null); go(retrying.id) }}
             />
-            {found && <AnalysisPanel analysis={found} size={game.size} mover={null} onPlay={play} onHide={() => setAnalysis(null)} />}
+            {found && <AnalysisPanel analysis={found} size={game.size} reasons={explained.map((r) => r.text)} mover={null} onPlay={play} onHide={() => setAnalysis(null)} />}
           </>
         ) : (
           <>
@@ -279,7 +308,7 @@ export function StudyScreen() {
               <button disabled={counting} onClick={() => play(PASS)}>Pass</button>
             </div>
             {engine && !counting && (found
-              ? <AnalysisPanel analysis={found} size={game.size} mover={node.move === undefined ? null : other(pos.turn)} onPlay={play} onHide={() => setAnalysis(null)} />
+              ? <AnalysisPanel analysis={found} size={game.size} reasons={explained.length || lost < WORTH_REVIEWING ? explained.map((r) => r.text) : [noReason]} mover={node.move === undefined ? null : other(pos.turn)} onPlay={play} onHide={() => setAnalysis(null)} />
               : <button disabled={analysis === 'working'} onClick={analyse}>{analysis === 'working' ? 'Analysing…' : 'Analyse this position'}</button>
             )}
             {engine && (

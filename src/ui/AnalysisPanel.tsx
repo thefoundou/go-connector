@@ -6,6 +6,8 @@ interface Props {
   size: number
   /** Who made the last move. */
   mover: Color | null
+  /** Reasons that could be proved, for the last move and for the best one. */
+  reasons: string[]
   onPlay: (at: number) => void
   onHide: () => void
 }
@@ -16,7 +18,7 @@ export const points = (n: number) => {
   return half === 1 ? '1 point' : `${half} points`
 }
 
-export function AnalysisPanel({ analysis: { lead, best, lastLoss }, size, mover, onPlay, onHide }: Props) {
+export function AnalysisPanel({ analysis: { lead, best, lastLoss }, size, mover, reasons, onPlay, onHide }: Props) {
   return (
     <div className="analysis" role="region" aria-label="Analysis">
       <p>
@@ -27,6 +29,7 @@ export function AnalysisPanel({ analysis: { lead, best, lastLoss }, size, mover,
         {mover && lastLoss !== null &&
           (lastLoss < 0.75 ? ` ${colorName(mover)}'s last move was fine.` : ` ${colorName(mover)}'s last move lost about ${points(lastLoss)}.`)}
       </p>
+      {reasons.map((r) => <p key={r}>{r}</p>)}
       <ol>
         {best.map((m, i) => (
           <li key={m.at}>

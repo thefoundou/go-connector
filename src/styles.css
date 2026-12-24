@@ -61,6 +61,7 @@ main { padding: 0.5rem clamp(0.5rem, 3vw, 2rem) 2rem; }
 .on-white { stroke: #111; }
 .own-black { fill: #111; }
 .own-white { fill: #fff; }
+.ringed { fill: none; stroke: #c22f1f; stroke-width: 1; pointer-events: none; }
 .mark circle { fill: var(--wood); }
 .mark text { font-size: 4.6px; font-weight: 700; text-anchor: middle; fill: #2c1c04; }
 .cursor { fill: none; stroke: #0b4a86; stroke-width: 0.8; }
@@ -112,6 +113,7 @@ button:disabled { opacity: 0.55; cursor: default; }
 .move .stone { width: 0.8rem; height: 0.8rem; }
 .analysis { display: grid; gap: 0.6rem; justify-items: start; width: 100%; padding: 0.75rem; background: var(--surface); border-radius: 6px; }
 .analysis ol { list-style: none; margin: 0; padding: 0; width: 100%; }
+.hints { margin: 0; padding-left: 1.2rem; }
 .analysis li button { display: grid; width: 100%; text-align: left; font-weight: 400; margin-top: 0.35rem; }
 .open-file { display: grid; gap: 0.75rem; justify-items: start; width: 100%; border-top: 1px solid var(--line); padding-top: 1rem; }
 .open-file details { width: 100%; }
