@@ -18,17 +18,18 @@ const HUMAN_STYLE: { value: KataLevel; label: string }[] = [
 ]
 const FULL: { value: KataLevel; label: string }[] = [{ value: 'katago', label: 'Full strength' }]
 
-/** Whether the server has KataGo. Null until known, and when it has none. */
-export function useEngine(): EngineInfo {
-  const [engine, setEngine] = useState<EngineInfo>(null)
+/** Whether the server has KataGo. Undefined until known, and null when it has none. */
+export function useEngineCheck(): EngineInfo | undefined {
+  const [engine, setEngine] = useState<EngineInfo>()
   useEffect(() => {
     let live = true
     // Without a server the built-in computer player still works.
-    getConfig().then((c) => live && setEngine(c.engine), () => {})
+    getConfig().then((c) => live && setEngine(c.engine), () => live && setEngine(null))
     return () => { live = false }
   }, [])
   return engine
 }
+export const useEngine = (): EngineInfo => useEngineCheck() ?? null
 
 interface Props {
   engine: EngineInfo
