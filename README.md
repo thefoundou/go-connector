@@ -32,7 +32,8 @@ npm start          # serve dist/ and the game server on one port (8787)
 - **Study**: set up any position, try moves and branches, and play it out against
   the computer. Each retry is kept as a branch. One study is kept in your browser.
   Open and save studies as SGF, the usual Go file format. With KataGo, ask for
-  the score, the best moves and how many points the last move lost.
+  the score, the best moves and how many points the last move lost, or review a
+  whole game: it finds the three costliest moves and lets you retry each one.
 - **OGS**: watch a public game by link or number, or sign in to play your own
   active games. Starting new OGS games still happens on online-go.com.
 

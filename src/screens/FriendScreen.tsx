@@ -3,6 +3,7 @@ import { type Color, BLACK, WHITE, colorName, other } from '../go/board.ts'
 import { type Game, SIZES, newGame, turnOf } from '../go/game.ts'
 import type { ClientMessage, ServerMessage } from '../roomProtocol.ts'
 import { GameView } from '../ui/GameView.tsx'
+import { openInStudy } from '../ui/studyInbox.ts'
 import { Choice, KomiField, Notice, sizeOptions } from '../ui/SetupFields.tsx'
 
 const roomSocket = () => new WebSocket(`${location.origin.replace(/^http/, 'ws')}/rooms`)
@@ -172,6 +173,7 @@ function RoomScreen({ room }: { room: string }) {
           <p className="sub">Game code {room}</p>
         </div>
       )}
+      {game.phase === 'finished' && <button onClick={() => openInStudy(game, color)}>Open this game in Study</button>}
       {game.phase === 'finished' && <a className="button" href="#/friend">New game</a>}
     </GameView>
   )

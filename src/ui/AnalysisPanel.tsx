@@ -11,7 +11,7 @@ interface Props {
 }
 
 /** Engine numbers are estimates, so they are rounded to half points. */
-const points = (n: number) => {
+export const points = (n: number) => {
   const half = Math.round(n * 2) / 2
   return half === 1 ? '1 point' : `${half} points`
 }

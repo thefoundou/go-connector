@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { costliest, judge, spread } from '../src/ai/review.ts'
 import { BLACK, PASS, WHITE } from '../src/go/board.ts'
 import { act, newGame, positionOf, turnOf } from '../src/go/game.ts'
 import {
-  ROOT, type Study, addMove, gameAt, mainLine, makeMain, newStudy, nodeOf, pathTo, removeNode, setComment, studyFromGame,
+  ROOT, type Study, addMove, gameAt, lineThrough, mainLine, makeMain, newStudy, nodeOf, pathTo, removeNode, setComment, studyFromGame,
 } from '../src/go/study.ts'
 
 /** Play a line from a node and return the study with the last node's id. */
@@ -111,5 +112,30 @@ describe('studies and games', () => {
     const loaded = JSON.parse(JSON.stringify(study)) as Study
     expect(loaded).toEqual(study)
     expect(gameAt(loaded, id)).toEqual(gameAt(study, id))
+  })
+})
+
+describe('reviewing', () => {
+  it('follows a game through a position to its end', () => {
+    const a = line(newStudy(9, 7.5), ROOT, 40, 41, 42)
+    const [, first, second] = pathTo(a.study, a.id)
+    const b = line(a.study, first, 30, 31)
+    expect(lineThrough(b.study, second)).toEqual(pathTo(b.study, a.id))
+    expect(lineThrough(b.study, nodeOf(b.study, b.id).parent!)).toEqual(pathTo(b.study, b.id))
+  })
+  it('counts losses for the player who moved, with either player first', () => {
+    expect(costliest([0, -3, 1], BLACK, null)).toEqual([{ move: 2, loss: 4 }, { move: 1, loss: 3 }])
+    expect(costliest([0, -3, 1], WHITE, BLACK)).toEqual([{ move: 2, loss: -4 }])
+    expect(costliest([0, undefined, 1, -2], BLACK, null)).toEqual([{ move: 3, loss: 3 }])
+  })
+  it('picks from different parts of the game', () => {
+    const at = (move: number, loss: number) => ({ move, loss })
+    expect(spread([at(42, 11), at(41, 10), at(45, 9), at(46, 8), at(10, 3)])).toEqual([at(42, 11), at(46, 8), at(10, 3)])
+  })
+  it('judges a retry against the best move and the original', () => {
+    expect(judge(0.5, 3)).toBe('good')
+    expect(judge(2, 20)).toBe('good')
+    expect(judge(4, 10)).toBe('better')
+    expect(judge(8, 10)).toBe('worse')
   })
 })

@@ -4,6 +4,7 @@ import { type Color, BLACK, WHITE, other } from '../go/board.ts'
 import { type Action, type Game, RuleError, SIZES, act, newGame, turnOf } from '../go/game.ts'
 import { GameView } from '../ui/GameView.tsx'
 import { LevelField, useEngine } from '../ui/LevelField.tsx'
+import { openInStudy } from '../ui/studyInbox.ts'
 import { useSaved } from '../ui/saved.ts'
 import { Choice, KomiField, sizeOptions } from '../ui/SetupFields.tsx'
 
@@ -68,6 +69,7 @@ export function ComputerScreen() {
     >
       {failed && <button className="primary" onClick={() => setFailed(null)}>Try again</button>}
       {canUndo && <button onClick={undo}>Take back my move</button>}
+      {game.phase === 'finished' && <button onClick={() => openInStudy(game, me)}>Open this game in Study</button>}
       <details className="setup" open={game.moves.length === 0 || game.phase === 'finished'}>
         <summary>New game</summary>
         <LevelField

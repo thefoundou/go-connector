@@ -2,7 +2,7 @@ import type { AddressInfo } from 'node:net'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../server/app.ts'
-import { Katago, findKatago } from '../server/katago.ts'
+import { EngineError, Katago, findKatago } from '../server/katago.ts'
 
 const command = [process.execPath, fileURLToPath(new URL('./fakeKatago.mjs', import.meta.url))]
 const engine = new Katago({ command, model: 'm', humanModel: 'h' })
@@ -79,6 +79,57 @@ describe('analysis', () => {
       boardXSize: 9, komi: 0.5, rules: 'chinese-ogs', whiteHandicapBonus: '0', initialPlayer: 'W',
       initialStones: [['B', 'E5'], ['W', 'J9']], moves: [['W', 'A9'], ['B', 'pass']], analyzeTurns: [1, 2],
     })
+    spy.mockRestore()
+  })
+})
+
+describe('whole-game review', () => {
+  const ten = [0, 1, 2, 3, 4, 5, 6, 7, 40, 41]
+  /** Every line of the answer. */
+  const review = async (body: unknown) => {
+    const r = await fetch(`${on.base}/engine/review`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+    })
+    return { status: r.status, lines: (await r.text()).trim().split('\n').map((l) => JSON.parse(l)) }
+  }
+  it('finds the costliest moves, trusting the longer look', async () => {
+    const { status, lines } = await review({ game: game(6, ten), side: null })
+    expect(status).toBe(200)
+    // Move 2 cost 6 points, but it is right next to a costlier one.
+    expect(lines.at(-1)).toEqual({ moments: [{ move: 3, loss: 12 }, { move: 9, loss: 3.5 }] })
+    const shares = lines.slice(0, -1).map((l) => l.progress)
+    expect(shares.length).toBeGreaterThan(10)
+    expect(shares).toEqual(shares.toSorted((a, b) => a - b))
+    expect(shares.at(-1)).toBe(1)
+  })
+  it('looks at one side when asked', async () => {
+    const found = async (side: number) => (await review({ game: game(6, ten), side })).lines.at(-1).moments
+    expect(await found(1)).toEqual([{ move: 3, loss: 12 }, { move: 9, loss: 3.5 }])
+    // Move 6 looked like White's biggest loss at first glance, but was not one.
+    expect(await found(2)).toEqual([{ move: 2, loss: 6 }])
+  })
+  it('leaves out the passes that end a game', async () => {
+    const spy = vi.spyOn(engine, 'query')
+    await review({ game: game(6, [0, -1, 2, -1, -1]), side: null })
+    expect(spy.mock.calls[0][0].analyzeTurns).toEqual([0, 1, 2, 3])
+    spy.mockRestore()
+  })
+  it('refuses games it cannot review', async () => {
+    expect(await review({ game: game(6, [-1, -1]), side: null })).toMatchObject({ status: 400, lines: [{ error: /no moves/ }] })
+    expect(await review({ game: game(6, ten), side: 3 })).toMatchObject({ status: 400 })
+  })
+  it('runs two at a time, and reports a crash part way', async () => {
+    const leave = new AbortController()
+    const stuck = [1, 2].map(() => post('review', { game: game(2, ten), side: null }, on.base, { signal: leave.signal }).catch(() => 'left'))
+    await vi.waitFor(async () => expect((await review({ game: game(6, ten), side: null })).lines[0].error).toMatch(/other reviews/))
+    leave.abort()
+    await Promise.all(stuck)
+    await vi.waitFor(async () => expect((await review({ game: game(6, ten), side: null })).status).toBe(200))
+    const spy = vi.spyOn(engine, 'query').mockImplementationOnce(async (_q, _s, progress) => {
+      progress?.(1)
+      throw new EngineError('KataGo stopped unexpectedly. Try again.')
+    })
+    expect((await review({ game: game(6, ten), side: null })).lines.at(-1)).toEqual({ error: 'KataGo stopped unexpectedly. Try again.' })
     spy.mockRestore()
   })
 })

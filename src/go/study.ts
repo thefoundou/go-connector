@@ -67,9 +67,12 @@ export function pathTo(study: Study, id: string): string[] {
 }
 
 /** Ids from the root to the end of the main line. */
-export function mainLine(study: Study): string[] {
-  const line = [ROOT]
-  for (let next = nodeOf(study, ROOT).children[0]; next; next = nodeOf(study, next).children[0]) line.push(next)
+export const mainLine = (study: Study): string[] => lineThrough(study, ROOT)
+
+/** Ids from the root through `id`, then on along the first child each time to the end. */
+export function lineThrough(study: Study, id: string): string[] {
+  const line = pathTo(study, id)
+  for (let next = nodeOf(study, id).children[0]; next; next = nodeOf(study, next).children[0]) line.push(next)
   return line
 }
 

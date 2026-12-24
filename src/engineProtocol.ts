@@ -1,3 +1,5 @@
+import type { Moment } from './ai/review.ts'
+import type { Color } from './go/board.ts'
 import type { Game } from './go/game.ts'
 
 /** What the browser asks server/engineApi.ts for, as JSON over POST. */
@@ -10,6 +12,10 @@ export type KataLevel = (typeof KATA_LEVELS)[number]
 export type EngineGame = Pick<Game, 'size' | 'komi' | 'setup' | 'moves'>
 export interface MoveRequest { game: EngineGame; level: KataLevel }
 export interface AnalysisRequest { game: EngineGame }
+/** `side` is whose moves to look at, or null for both. */
+export interface ReviewRequest { game: EngineGame; side: Color | null }
+/** A review takes a while, so it answers with one of these per line as it goes. */
+export type ReviewMessage = { progress: number } | { moments: Moment[] } | { error: string }
 
 export interface Candidate {
   at: number

@@ -1,12 +1,16 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Reply } from '../src/ai/engine.ts'
-import { type Analysis, type KataLevel, KATA_LEVELS } from '../src/engineProtocol.ts'
-import { type Color, BLACK, PASS, pointName } from '../src/go/board.ts'
+import { type Moment, WORTH_REVIEWING, costliest, spread } from '../src/ai/review.ts'
+import { type Analysis, type KataLevel, type ReviewMessage, KATA_LEVELS } from '../src/engineProtocol.ts'
+import { type Color, BLACK, PASS, WHITE, pointName } from '../src/go/board.ts'
 import { type Game, type Position, RuleError, newGame, positionAfter, positionOf, whyIllegal } from '../src/go/game.ts'
 import { EngineError, type Katago } from './katago.ts'
 
 const MAX_BODY = 64 * 1024
 const MAX_MOVES = 1000
+const MAX_REVIEW_MOVES = 500
+/** Each review keeps KataGo working for up to a minute or so. */
+const MAX_REVIEWS = 2
 
 /**
  * The rank each human-style level imitates. These are KataGo's names for its
@@ -19,12 +23,18 @@ const PROFILES: Record<Exclude<KataLevel, 'katago'>, string> = {
   expert: 'rank_4d',
 }
 
-/** Handles /engine/move and /engine/analysis. Nothing is stored. */
+/** Handles /engine/move, /engine/analysis and /engine/review. Nothing is stored. */
 export async function handleEngine(engine: Katago | null, path: string, req: IncomingMessage, res: ServerResponse) {
   const reply = (status: number, body: object) => {
-    if (!res.writableEnded) res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(body))
+    if (res.headersSent) res.end(`${JSON.stringify(body)}\n`)
+    else res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(body))
   }
-  const work = path === '/move' ? move : path === '/analysis' ? analyse : null
+  /** Sent a line at a time, and the final answer is the last line. */
+  const report = (message: ReviewMessage) => {
+    if (!res.headersSent) res.writeHead(200, { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store' })
+    res.write(`${JSON.stringify(message)}\n`)
+  }
+  const work = path === '/move' ? move : path === '/analysis' ? analyse : path === '/review' ? review : null
   if (!work) return reply(404, { error: 'Unknown request.' })
   if (req.method !== 'POST') return reply(405, { error: 'Unknown request.' })
   // Browsers do not let other sites send this type here, so they cannot use up the engine.
@@ -39,7 +49,7 @@ export async function handleEngine(engine: Katago | null, path: string, req: Inc
       text += chunk
       if (text.length > MAX_BODY) return reply(413, { error: 'That game is too long.' })
     }
-    reply(200, await work(engine, JSON.parse(text), gone.signal))
+    reply(200, await work(engine, JSON.parse(text), gone.signal, report))
   } catch (e) {
     if (e instanceof RuleError || e instanceof SyntaxError) reply(400, { error: e instanceof RuleError ? e.message : 'The server could not read that.' })
     else if (e instanceof EngineError) reply(503, { error: e.message })
@@ -135,7 +145,7 @@ async function analyse(engine: Katago, body: { game?: unknown } | null, signal: 
   const n = game.moves.length
   const results = await engine.query({
     ...toQuery(game),
-    maxVisits: 200, analysisPVLen: 7,
+    maxVisits: 120, analysisPVLen: 7,
     // The position before the last move shows how much that move gave up.
     analyzeTurns: n ? [n - 1, n] : [0],
   }, signal)
@@ -154,5 +164,52 @@ async function analyse(engine: Katago, body: { game?: unknown } | null, signal: 
     })).sort((a, b) => a.loss - b.loss),
     // The other player made the last move.
     lastLoss: n ? Math.max(0, (results[0].rootInfo.scoreLead - lead) * -mover) : null,
+  }
+}
+
+let reviews = 0
+
+/** Find the three costliest moves in a game, each from a different part of it. */
+async function review(
+  engine: Katago, body: { game?: unknown; side?: unknown } | null, signal: AbortSignal, report: (m: ReviewMessage) => void,
+): Promise<{ moments: Moment[] }> {
+  const side = (body?.side ?? null) as Color | null
+  if (side !== null && side !== BLACK && side !== WHITE) throw new RuleError('Choose whose moves to review.')
+  const { game } = readGame(body?.game)
+  // The passes that end a game are not mistakes, and there is nothing after them to judge.
+  let last = game.moves.length
+  while (last && game.moves[last - 1] === PASS) last--
+  if (!last) throw new RuleError('There are no moves to review yet.')
+  if (last > MAX_REVIEW_MOVES) throw new RuleError(`Only games of up to ${MAX_REVIEW_MOVES} moves can be reviewed.`)
+  if (reviews >= MAX_REVIEWS) throw new EngineError('KataGo is busy with other reviews. Try again in a minute.')
+
+  const first = game.setup?.toPlay ?? BLACK
+  const query = { ...toQuery(game), analysisPVLen: 1, priority: -1 }
+  /** Black's lead after each move in `turns`. */
+  const leadsAt = async (turns: number[], maxVisits: number, numSearchThreads: number, from: number, to: number) => {
+    const leads: number[] = []
+    const results = await engine.query({ ...query, analyzeTurns: turns, maxVisits, overrideSettings: { numSearchThreads } }, signal,
+      (n) => report({ progress: from + ((to - from) * n) / turns.length }))
+    for (const r of results) leads[r.turnNumber] = r.rootInfo.scoreLead
+    return leads
+  }
+
+  reviews++
+  try {
+    // A quick look at every move finds the suspects. A longer look at those decides,
+    // because quick scores can be several points out. One thread per position is by far
+    // the fastest way through a whole game.
+    const quick = await leadsAt(Array.from({ length: last + 1 }, (_, i) => i), 4, 1, 0, 0.4)
+    const suspects = spread(costliest(quick, first, side)).slice(0, 6).filter((m) => m.loss > WORTH_REVIEWING / 2)
+    if (!suspects.length) return { moments: [] }
+    const turns = [...new Set(suspects.flatMap((m) => [m.move - 1, m.move]))].sort((a, b) => a - b)
+    const careful = await leadsAt(turns, 100, 2, 0.4, 1)
+    const checked = new Set(suspects.map((m) => m.move))
+    return {
+      moments: costliest(careful, first, side)
+        .filter((m) => checked.has(m.move) && m.loss >= WORTH_REVIEWING).slice(0, 3),
+    }
+  } finally {
+    reviews--
   }
 }

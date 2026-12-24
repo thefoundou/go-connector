@@ -50,6 +50,8 @@ export function findKatago(env: NodeJS.ProcessEnv): KatagoPaths | null {
 interface Waiting {
   results: KataResult[]
   expected: number
+  /** Called after each result, with how many have arrived. */
+  progress: (count: number) => void
   done: (results: KataResult[]) => void
   fail: (e: Error) => void
 }
@@ -69,7 +71,10 @@ export class Katago {
   }
 
   /** Send one query and wait for all its results. Aborting `signal` stops the search. */
-  query(query: { analyzeTurns?: number[] } & Record<string, unknown>, signal?: AbortSignal): Promise<KataResult[]> {
+  query(
+    query: { analyzeTurns?: number[] } & Record<string, unknown>,
+    signal?: AbortSignal, onProgress?: (count: number) => void,
+  ): Promise<KataResult[]> {
     if (this.waiting.size >= MAX_WAITING)
       return Promise.reject(new EngineError('KataGo is busy. Try again in a moment.'))
     const id = String(this.nextId++)
@@ -94,6 +99,11 @@ export class Katago {
       const timer = setTimeout(() => giveUp('KataGo took too long to answer.'), ANSWER_MS)
       this.waiting.set(id, {
         results: [], expected: query.analyzeTurns?.length ?? 1, fail,
+        progress: (count) => {
+          // A long query is fine as long as answers keep coming.
+          timer.refresh()
+          onProgress?.(count)
+        },
         done: (r) => {
           settle()
           ok(r)
@@ -155,6 +165,7 @@ export class Katago {
       return w.fail(new EngineError('KataGo could not read this position.'))
     }
     w.results.push(m)
+    w.progress(w.results.length)
     if (w.results.length === w.expected) w.done(w.results.sort((a, b) => a.turnNumber - b.turnNumber))
   }
 }

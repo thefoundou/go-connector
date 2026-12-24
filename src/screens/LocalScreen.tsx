@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { BLACK, WHITE } from '../go/board.ts'
 import { type Action, type Game, RuleError, SIZES, act, newGame, turnOf } from '../go/game.ts'
 import { GameView } from '../ui/GameView.tsx'
+import { openInStudy } from '../ui/studyInbox.ts'
 import { useSaved } from '../ui/saved.ts'
 import { Choice, KomiField, sizeOptions } from '../ui/SetupFields.tsx'
 
@@ -31,6 +32,7 @@ export function LocalScreen() {
           Undo last move
         </button>
       )}
+      {game.phase === 'finished' && <button onClick={() => openInStudy(game, null)}>Open this game in Study</button>}
       <details className="setup" open={game.moves.length === 0 || game.phase === 'finished'}>
         <summary>New game</summary>
         <Choice legend="Board" value={size} options={sizeOptions(SIZES)} onChange={setSize} />
