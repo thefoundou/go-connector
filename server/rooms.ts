@@ -1,106 +1,64 @@
-import { randomBytes, randomInt } from 'node:crypto'
 import type { WebSocket } from 'ws'
-import { type Color, BLACK, WHITE, other } from '../src/go/board.ts'
-import { type Action, type Game, RuleError, act, newGame } from '../src/go/game.ts'
-import type { ClientMessage, ServerMessage } from '../src/roomProtocol.ts'
+import type { Color } from '../src/go/board.ts'
+import { type Game, RuleError } from '../src/go/game.ts'
+import type { ServerMessage } from '../src/roomProtocol.ts'
+import { type Host, type Person, type Room, newRoomId, receive, stateOf } from './room.ts'
 
-interface Room {
-  id: string
-  game: Game
-  tokens: Partial<Record<Color, string>>
+interface Kept extends Room {
   people: Map<WebSocket, Color | null>
   touched: number
 }
 
-const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 const MAX_ROOMS = 5000
 const IDLE_MS = 48 * 60 * 60 * 1000
-const ACTIONS = ['move', 'resign', 'toggleDead', 'accept', 'resume']
 
-/** Games between friends, held in memory. The server applies the rules, so neither browser is trusted. */
-export class Rooms {
-  private rooms = new Map<string, Room>()
+/** Friend games on the Node server, held in memory. */
+export class Rooms implements Host {
+  private rooms = new Map<string, Kept>()
 
   connect(ws: WebSocket) {
-    let room: Room | null = null
+    const me: Person = { room: null, color: null }
     ws.on('message', (raw) => {
-      try {
-        const msg = JSON.parse(String(raw)) as ClientMessage
-        if (msg?.type === 'act') {
-          if (!room) throw new RuleError('Join a game first.')
-          this.act(room, ws, msg.action, msg.seen)
-        } else if (msg?.type === 'create' || msg?.type === 'join') {
-          if (room) throw new RuleError('You are already in a game.')
-          room = msg.type === 'create' ? this.create(msg) : this.find(msg.room)
-          this.sit(room, ws, msg)
-        } else throw new RuleError('Unknown message.')
-      } catch (e) {
-        if (!(e instanceof RuleError) && !(e instanceof SyntaxError)) console.error(e)
-        const message = e instanceof RuleError ? e.message : 'The server could not read that.'
-        send(ws, { type: 'error', message, fatal: !room })
-      }
+      const before = me.room
+      receive(String(raw), me, {
+        create: (game) => this.create(game),
+        find: (id) => this.find(id),
+        changed: (room) => {
+          if (!before) (room as Kept).people.set(ws, me.color)
+          this.changed(room)
+        },
+      }, (msg) => send(ws, msg))
     })
     ws.on('close', () => {
+      const room = me.room as Kept | null
       if (!room) return
       room.people.delete(ws)
       this.broadcast(room)
     })
   }
 
-  private create(msg: { size: number; komi: number }): Room {
+  create(game: Game): Room {
     if (this.rooms.size >= MAX_ROOMS) throw new RuleError('The server is full. Try again later.')
-    const game = newGame(msg.size, msg.komi)
     let id: string
-    do id = Array.from({ length: 6 }, () => LETTERS[randomInt(LETTERS.length)]).join('')
+    do id = newRoomId()
     while (this.rooms.has(id))
-    const room: Room = { id, game, tokens: {}, people: new Map(), touched: Date.now() }
+    const room: Kept = { id, game, tokens: {}, people: new Map(), touched: Date.now() }
     this.rooms.set(id, room)
     return room
   }
 
-  private find(id: unknown): Room {
-    const room = typeof id === 'string' ? this.rooms.get(id.toUpperCase()) : undefined
-    if (!room) throw new RuleError('That game does not exist, or it has expired.')
-    return room
+  find(id: string): Room | null {
+    return this.rooms.get(id) ?? null
   }
 
-  private sit(room: Room, ws: WebSocket, msg: Extract<ClientMessage, { type: 'create' | 'join' }>) {
-    let color: Color | null = null
-    let token: string | undefined
-    const mine = msg.type === 'join' && typeof msg.token === 'string' ? msg.token : null
-    if (mine && mine === room.tokens[BLACK]) color = BLACK
-    else if (mine && mine === room.tokens[WHITE]) color = WHITE
-    else {
-      if (msg.type === 'create')
-        color = msg.color === BLACK || msg.color === WHITE ? msg.color : randomInt(2) ? BLACK : WHITE
-      else if (!room.tokens[BLACK]) color = BLACK
-      else if (!room.tokens[WHITE]) color = WHITE
-      if (color) token = room.tokens[color] = randomBytes(18).toString('base64url')
-    }
-    room.people.set(ws, color)
-    send(ws, { type: 'joined', room: room.id, color, token })
-    this.broadcast(room)
+  changed(room: Room) {
+    const kept = room as Kept
+    kept.touched = Date.now()
+    this.broadcast(kept)
   }
 
-  private act(room: Room, ws: WebSocket, action: Action, seen: number) {
-    const color = room.people.get(ws)
-    if (!color) throw new RuleError('You are watching this game.')
-    if (!room.tokens[other(color)]) throw new RuleError('Wait for your friend to join.')
-    if (!ACTIONS.includes(action?.type)) throw new RuleError('Unknown action.')
-    if (seen !== room.game.moves.length) throw new RuleError('The board just changed. Look again.')
-    room.game = act(room.game, color, action)
-    room.touched = Date.now()
-    this.broadcast(room)
-  }
-
-  private broadcast(room: Room) {
-    const here = new Set(room.people.values())
-    const msg: ServerMessage = {
-      type: 'state',
-      game: room.game,
-      present: { black: here.has(BLACK), white: here.has(WHITE) },
-      started: Boolean(room.tokens[BLACK] && room.tokens[WHITE]),
-    }
+  private broadcast(room: Kept) {
+    const msg = stateOf(room, new Set(room.people.values()))
     for (const ws of room.people.keys()) send(ws, msg)
   }
 

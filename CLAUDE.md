@@ -8,7 +8,8 @@ See README.md for setup and the code map.
 
 - `npm run dev`: Vite on 5173 plus the game server on 8787
 - `npm test`: all tests; `npx vitest run tests/game.test.ts` for one file
-- `npm run build`: type-check, then build
+- `npm run build`: type-check, then build. Run it before `npm test`: the Cloudflare
+  tests are skipped without a built site
 
 Run `npm test` and `npm run build` before calling a change done.
 
@@ -25,7 +26,11 @@ Run `npm test` and `npm run build` before calling a change done.
 - Node runs `server/` directly from TypeScript with no build step. Use `.ts`
   extensions in imports and only erasable syntax (no enums, no parameter
   properties).
-- The server must not trust the browser: validate in `server/rooms.ts`.
+- The server must not trust the browser: validate in `server/room.ts`.
+- There are two servers: Node (`server/`, for local use, with KataGo) and Cloudflare
+  (`worker/`, hosted, without). Both use `server/room.ts` and `server/ogsProxy.ts`, so
+  keep those two to web standards: no Node imports.
+- Deploys happen when `main` is merged to. Do not run `wrangler deploy` by hand.
 - `server/ogsProxy.ts` forwards an exact list of paths. Add to it deliberately,
   and never log tokens.
 - KataGo is optional: everything must still work when `/config` says `engine: null`.
@@ -42,5 +47,5 @@ Run `npm test` and `npm run build` before calling a change done.
 - OGS: watching was checked against recorded live messages, but the whole app has
   not been run against the live site. Sign-in, playing, undo and Canadian time are
   unchecked.
-- Friend games live in memory, so a server restart ends them.
-- The app is not hosted anywhere yet, so friend links only work locally.
+- On the Node server, friend games live in memory, so a restart ends them.
+- The Cloudflare version has only run in its local runtime so far.

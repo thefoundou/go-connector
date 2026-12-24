@@ -70,7 +70,7 @@ export function OgsScreen({ gameId, signInError }: { gameId: number | null; sign
             {isSignedIn() ? 'Sign in again' : 'Sign in with OGS'}
           </button>
         ) : (
-          config && <Notice>Sign-in needs an OGS client ID. The README explains how to get one. You can watch games without it.</Notice>
+          config && <Notice>Signing in is not set up here yet. You can still watch games.</Notice>
         )}
       <form className="join" onSubmit={(e) => { e.preventDefault(); if (wanted) location.hash = `#/ogs/${wanted}` }}>
         <label className="field">

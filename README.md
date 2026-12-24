@@ -5,7 +5,7 @@ the computer, or in your games on [OGS](https://online-go.com).
 
 ## Run it
 
-Needs Node 22.18 or newer.
+Needs Node 22.19 or newer.
 
 ```sh
 npm install
@@ -26,7 +26,7 @@ npm start          # serve dist/ and the game server on one port (8787)
 - **With a friend**: start a game and share the link. The first two people get
   seats and anyone else watches. Reopening the link in the same browser gives
   you your seat back. Your friend needs to be able to reach your server, so a
-  `localhost` link only works on your own computer until the app is hosted.
+  `localhost` link only works on your own computer.
 - **Computer**: three levels on 9×9 and 13×13, running in your browser. With
   KataGo set up (below), five more on every board size.
 - **Study**: set up any position, try moves and branches, and play it out against
@@ -73,6 +73,25 @@ give an order, not a rank. To use other files, set the paths in `.env`.
 Anyone who can reach your server can use its KataGo. Requests are checked and limited
 to eight at a time, but add your own rate limit before putting it on the internet.
 
+## Hosting on Cloudflare
+
+The site, friend games and OGS run on Cloudflare Workers (`worker/`, set up in
+`wrangler.jsonc`). KataGo does not, so the hosted app hides what needs it. Each
+friend game is a Durable Object: it survives restarts and is forgotten two days
+after the last move, once nobody is in it.
+
+`npm run dev:cloudflare` runs that version on your computer, on port 8787.
+
+Merging to `main` tests, builds and deploys (`.github/workflows/ci.yml`). Set up once:
+
+1. In Cloudflare, create an API token from the "Edit Cloudflare Workers" template,
+   and copy your account ID.
+2. In this repository's GitHub settings, under Secrets and variables, Actions, add the
+   secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+3. For OGS sign-in, register an app as above with
+   `https://<your address>/ogs-callback`, and add its client ID there as the
+   variable `OGS_CLIENT_ID`.
+
 ## Rules
 
 Area scoring, no suicide, and positional superko (no whole-board position may
@@ -87,9 +106,11 @@ OGS games follow whatever rules OGS applies.
 | `src/ai/` | Computer player (Monte Carlo tree search) in a web worker, and the reasons given for mistakes. |
 | `src/ogs/` | OGS sign-in, realtime socket and game format. |
 | `src/screens/`, `src/ui/` | One screen per way to play, plus shared pieces. |
-| `server/rooms.ts` | Friend games. Applies the rules itself. |
+| `server/room.ts` | Friend games. Applies the rules itself. Shared by both servers. |
+| `server/rooms.ts` | Keeps friend games in memory for the Node server. |
+| `worker/` | The hosted server, with friend games as Durable Objects. |
 | `server/katago.ts`, `server/engineApi.ts` | Runs KataGo and answers move and analysis requests. |
 | `server/ogsProxy.ts` | Forwards four OGS REST calls and nothing else. |
 
-Friend games live in the server's memory, so restarting it ends them. Run a
-single server process, or move `Rooms` to a shared store first.
+On the Node server, friend games live in memory, so restarting it ends them. The
+Cloudflare version keeps them.

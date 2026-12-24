@@ -6,7 +6,9 @@ import { GameView } from '../ui/GameView.tsx'
 import { openInStudy } from '../ui/studyInbox.ts'
 import { Choice, KomiField, Notice, sizeOptions } from '../ui/SetupFields.tsx'
 
-const roomSocket = () => new WebSocket(`${location.origin.replace(/^http/, 'ws')}/rooms`)
+/** The hosted server needs to know the room before connecting. Without one, it makes a new room. */
+const roomSocket = (room?: string) =>
+  new WebSocket(`${location.origin.replace(/^http/, 'ws')}/rooms${room ? `?room=${encodeURIComponent(room)}` : ''}`)
 const seatKey = (room: string) => `seat-${room}`
 
 export function FriendScreen({ room }: { room?: string }) {
@@ -88,7 +90,7 @@ function RoomScreen({ room }: { room: string }) {
     let tries = 0
     let retry: ReturnType<typeof setTimeout>
     const connect = () => {
-      const ws = roomSocket()
+      const ws = roomSocket(room)
       socket.current = ws
       ws.onopen = () => {
         const token = localStorage.getItem(seatKey(room)) ?? undefined
