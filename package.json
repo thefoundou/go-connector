@@ -1,0 +1,36 @@
+{
+  "name": "go-connector",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.19"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n web,server \"vite\" \"npm:dev:server\"",
+    "dev:server": "node --watch server/index.ts",
+    "dev:cloudflare": "vite build && wrangler dev",
+    "build": "npm run typecheck && vite build",
+    "start": "node server/index.ts",
+    "typecheck": "tsc --noEmit && wrangler types worker/worker-configuration.d.ts > /dev/null && tsc --noEmit -p worker",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fontsource/zen-kaku-gothic-new": "^5.3.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/ws": "^8.18.2",
+    "@vitejs/plugin-react": "^6.4.0",
+    "concurrently": "^10.1.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
+  }
+}
