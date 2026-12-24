@@ -35,6 +35,9 @@ npm start          # serve dist/ and the game server on one port (8787)
   the score, the best moves and how many points the last move lost, or review a
   whole game: it finds the three costliest moves, lets you retry each one, and says
   why a move was bad when it can.
+- **My mistakes** (needs KataGo): save the costly moves a review finds, and practise
+  them on later days. A good first answer moves one further out, and a miss brings it
+  back tomorrow. They are kept in your browser.
 - **OGS**: watch a public game by link or number, or sign in to play your own
   active games. Your finished games are listed too: step through one, or open it in
   Study, which counts area whatever rules the game used. Starting new OGS games still
