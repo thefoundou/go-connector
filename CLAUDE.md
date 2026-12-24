@@ -31,6 +31,9 @@ Run `npm test` and `npm run build` before calling a change done.
   (`worker/`, hosted, without). Both use `server/room.ts` and `server/ogsProxy.ts`, so
   keep those two to web standards: no Node imports.
 - Deploys happen when `main` is merged to. Do not run `wrangler deploy` by hand.
+- Before any Cloudflare work, read `~/.claude/cloudflare.md` if it exists: the account,
+  deploy rules and IDs shared with other projects. This repo is public, so do not copy
+  account details into it.
 - `server/ogsProxy.ts` forwards an exact list of paths. Add to it deliberately,
   and never log tokens.
 - KataGo is optional: everything must still work when `/config` says `engine: null`.
@@ -48,4 +51,5 @@ Run `npm test` and `npm run build` before calling a change done.
   not been run against the live site. Sign-in, playing, undo and Canadian time are
   unchecked.
 - On the Node server, friend games live in memory, so a restart ends them.
-- The Cloudflare version has only run in its local runtime so far.
+- The app is live at https://go-connector.ryanfoundoulis.workers.dev, without OGS
+  sign-in until `OGS_CLIENT_ID` is set.
