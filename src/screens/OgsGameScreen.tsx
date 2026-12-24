@@ -1,0 +1,175 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { type Color, BLACK, PASS, WHITE, colorName, pointName } from '../go/board.ts'
+import { areaGroup } from '../go/game.ts'
+import type { OgsUser } from '../ogs/auth.ts'
+import {
+  type OgsClock, type OgsGame, type OgsGameData, addMove, clockText, decodePoints, encodePoint, fromGameData, ogsPosition,
+  pauseNote, rankText,
+} from '../ogs/game.ts'
+import { OgsSocket } from '../ogs/socket.ts'
+import { BoardView } from '../ui/BoardView.tsx'
+import { Players } from '../ui/Players.tsx'
+
+export function OgsGameScreen({ id, origin, user }: { id: number; origin: string; user: OgsUser | null }) {
+  const [game, setGame] = useState<OgsGame | null>(null)
+  const [clock, setClock] = useState<OgsClock>()
+  const [online, setOnline] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [pending, setPending] = useState<number | null>(null)
+  const [resigning, setResigning] = useState(false)
+  const [, tick] = useState(0)
+  const socket = useRef<OgsSocket | null>(null)
+
+  useEffect(() => {
+    const s = new OgsSocket(origin, user?.jwt ?? '')
+    socket.current = s
+    const on = (event: string, fn: (data: any) => void) => s.on(`game/${id}/${event}`, fn)
+    const reload = () => {
+      s.send('game/disconnect', { game_id: id })
+      s.send('game/connect', { game_id: id, chat: false })
+    }
+    s.on('open', () => {
+      setOnline(true)
+      s.send('game/connect', { game_id: id, chat: false })
+    })
+    s.on('lost', () => setOnline(false))
+    on('gamedata', (data: OgsGameData) => {
+      try {
+        setGame(fromGameData(data))
+        setClock(data.clock)
+        setPending(null)
+        setError(null)
+      } catch (e) {
+        setError((e as Error).message)
+      }
+    })
+    on('move', ({ move }) => {
+      setGame((g) => g && addMove(g, move))
+      setPending(null)
+      setError(null)
+    })
+    on('clock', setClock)
+    on('phase', (phase) => setGame((g) => g && { ...g, phase, removed: phase === 'play' ? '' : g.removed }))
+    on('removed_stones', (r) => {
+      if (typeof r.all_removed === 'string') setGame((g) => g && { ...g, removed: r.all_removed })
+    })
+    // These change several things at once, so fetch the whole game again.
+    on('undo_accepted', reload)
+    on('removed_stones_accepted', (r) => r.phase === 'finished' && reload())
+    on('error', (e) => setError(typeof e === 'string' ? e : 'OGS rejected that.'))
+    // Refusals such as a private or missing game are not tied to a game id.
+    s.on('ERROR', (e) => setError(typeof e === 'string' ? e : 'OGS reported an error.'))
+    const timer = setInterval(() => tick((n) => n + 1), 1000)
+    return () => {
+      clearInterval(timer)
+      s.close()
+    }
+  }, [id, origin, user])
+
+  const pos = useMemo(() => (game ? ogsPosition(game) : null), [game])
+
+  if (!game || !pos)
+    return (
+      <div className="page">
+        <h1>{error ? 'Could not open this game' : 'Opening the game…'}</h1>
+        <p>{error ?? `Asking OGS for game ${id}. Private games need you to be signed in.`}</p>
+        <a className="button" href="#/ogs">Back</a>
+      </div>
+    )
+
+  const { data, phase } = game
+  const size = data.width
+  const { black, white } = data.players ?? {}
+  const me: Color | null = user && user.id === black?.id ? BLACK : user && user.id === white?.id ? WHITE : null
+  const myTurn = online && phase === 'play' && me === pos.turn
+  const removing = online && phase === 'stone removal' && me !== null
+  const removed = decodePoints(game.removed, size)
+  const now = socket.current?.now() ?? Date.now()
+
+  const send = (command: string, extra: object = {}) => {
+    if (!socket.current?.send(command, { game_id: id, ...extra })) setError('You are offline. Try again in a moment.')
+    setResigning(false)
+  }
+  const play = (at: number) => send('game/move', { move: encodePoint(at, size) })
+
+  const onPoint = (at: number) => {
+    if (removing) {
+      if (!pos.board[at]) return
+      const stones = areaGroup(pos.board, size, at).map((p) => encodePoint(p, size)).join('')
+      send('game/removed_stones/set', { removed: !removed.includes(at), stones })
+    } else if (!pos.board[at]) setPending(at)
+  }
+
+  const winner = data.winner === black?.id || data.winner === 'black' ? 'Black'
+    : data.winner === white?.id || data.winner === 'white' ? 'White' : null
+  const line =
+    !online ? 'Reconnecting…'
+    : phase === 'finished' ? (winner ? `${winner} wins${data.outcome ? ` by ${data.outcome}` : ''}` : 'Game over')
+    : phase === 'stone removal' ? (me === null ? 'Players are marking dead stones' : 'Mark dead stones')
+    : myTurn ? 'Your turn'
+    : `${colorName(pos.turn)} to play`
+  const running = phase === 'play'
+  const info = (color: Color) => {
+    const player = color === BLACK ? black : white
+    return {
+      name: [player?.username ?? colorName(color), rankText(player) && `[${rankText(player)}]`].filter(Boolean).join(' '),
+      note: [clockText(game, clock, color, now), pauseNote(game, clock, color)].filter(Boolean).join(', '),
+      captures: pos.captures[color],
+    }
+  }
+
+  return (
+    <div className="play">
+      <BoardView
+        size={size} board={pos.board} last={pos.last} dead={phase === 'play' ? [] : removed}
+        preview={myTurn ? pos.turn : null} pending={myTurn ? pending : null}
+        onPoint={myTurn || removing ? onPoint : undefined}
+      />
+      <section className="panel" aria-label="Game">
+        <h1 aria-live="polite">{line}</h1>
+        <p className="sub">
+          <a href={`${origin}/game/${id}`} target="_blank" rel="noreferrer">{data.game_name || `Game ${id}`}</a>
+          , {data.rules ?? 'unknown'} rules, {data.komi ?? 0} komi
+        </p>
+        <Players
+          turn={running ? pos.turn : null}
+          black={info(BLACK)} white={info(WHITE)}
+        />
+        {error && <p className="error" role="alert">{error}</p>}
+        {me === null && <p>You are watching this game.</p>}
+        {me !== null && running && (
+          <>
+            <button className="primary" disabled={!myTurn || pending === null} onClick={() => pending !== null && play(pending)}>
+              {!myTurn ? 'Waiting for your opponent' : pending === null ? 'Choose a point' : `Play ${pointName(pending, size)}`}
+            </button>
+            <div className="actions">
+              {resigning ? (
+                <>
+                  <button className="danger" onClick={() => send('game/resign')}>Resign this game</button>
+                  <button onClick={() => setResigning(false)}>Keep playing</button>
+                </>
+              ) : (
+                <>
+                  <button disabled={!myTurn} onClick={() => play(PASS)}>Pass</button>
+                  <button disabled={!online} onClick={() => setResigning(true)}>Resign…</button>
+                </>
+              )}
+            </div>
+          </>
+        )}
+        {removing && (
+          <>
+            <p>Tap a group to mark it dead or alive. The game ends when you both accept the same stones.</p>
+            <div className="actions">
+              <button className="primary" onClick={() => send('game/removed_stones/accept', { stones: game.removed, strict_seki_mode: false })}>
+                Accept
+              </button>
+              <button onClick={() => send('game/removed_stones/reject')}>Keep playing</button>
+            </div>
+          </>
+        )}
+        <a className="button" href="#/ogs">All games</a>
+      </section>
+    </div>
+  )
+}

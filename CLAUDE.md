@@ -1,0 +1,43 @@
+# go-connector
+
+Webapp to play Go: one screen, online with a friend, against the computer, or on
+OGS (online-go.com). TypeScript, React and Vite, with a small Node server.
+See README.md for setup and the code map.
+
+## Commands
+
+- `npm run dev`: Vite on 5173 plus the game server on 8787
+- `npm test`: all tests; `npx vitest run tests/game.test.ts` for one file
+- `npm run build`: type-check, then build
+
+Run `npm test` and `npm run build` before calling a change done.
+
+## Conventions
+
+- `src/go/` holds the rules and is shared by browser and server. Keep it free of
+  UI, network and Node code. Rule changes go through `act()` in `game.ts`.
+- A `Game` is plain JSON and the board is always derived from `setup` (optional
+  starting stones) and `moves`. Do not store board state separately.
+- A `Study` (`src/go/study.ts`) is a tree of moves for exploring variations.
+  `gameAt()` turns any node into a `Game`. Node ids are never reused.
+- Points are indexes (`y * size + x`, top left is 0) and a pass is -1. Colours
+  are 1 for black and 2 for white.
+- Node runs `server/` directly from TypeScript with no build step. Use `.ts`
+  extensions in imports and only erasable syntax (no enums, no parameter
+  properties).
+- The server must not trust the browser: validate in `server/rooms.ts`.
+- `server/ogsProxy.ts` forwards an exact list of paths. Add to it deliberately,
+  and never log tokens.
+- KataGo is optional: everything must still work when `/config` says `engine: null`.
+  `server/engineApi.ts` replays each game before the engine sees it, and sets the
+  search size itself. Do not let the browser choose it.
+- `src/ai/engine.ts` has its own fast board. A test checks it against the real
+  rules, so keep that passing when changing either one.
+
+## Known gaps
+
+- OGS: watching was checked against recorded live messages, but the whole app has
+  not been run against the live site. Sign-in, playing, undo and Canadian time are
+  unchecked.
+- Friend games live in memory, so a server restart ends them.
+- The app is not hosted anywhere yet, so friend links only work locally.

@@ -1,2 +1,93 @@
 # go-connector
-Webapp to play go on
+
+Webapp to play Go on: two people at one screen, online with a friend, against
+the computer, or in your games on [OGS](https://online-go.com).
+
+## Run it
+
+Needs Node 22.18 or newer.
+
+```sh
+npm install
+npm run dev        # http://localhost:5173
+```
+
+Other commands:
+
+```sh
+npm test           # rules, computer player, game server, OGS format
+npm run build      # type-check and build into dist/
+npm start          # serve dist/ and the game server on one port (8787)
+```
+
+## Ways to play
+
+- **One screen**: 9×9, 13×13 or 19×19, with undo. The game is kept if you reload.
+- **With a friend**: start a game and share the link. The first two people get
+  seats and anyone else watches. Reopening the link in the same browser gives
+  you your seat back. Your friend needs to be able to reach your server, so a
+  `localhost` link only works on your own computer until the app is hosted.
+- **Computer**: three levels on 9×9 and 13×13, running in your browser. With
+  KataGo set up (below), five more on every board size.
+- **Study**: set up any position, try moves and branches, and play it out against
+  the computer. Each retry is kept as a branch. One study is kept in your browser.
+  Open and save studies as SGF, the usual Go file format. With KataGo, ask for
+  the score, the best moves and how many points the last move lost.
+- **OGS**: watch a public game by link or number, or sign in to play your own
+  active games. Starting new OGS games still happens on online-go.com.
+
+## Signing in to OGS
+
+1. Register an app at <https://online-go.com/oauth2/applications/> as a **public**
+   client with the **authorization code** grant and this redirect URI:
+   `http://localhost:5173/ogs-callback`
+2. `cp .env.example .env` and set `OGS_CLIENT_ID`.
+3. Restart `npm run dev`.
+
+When you host the app, add `https://your-domain/ogs-callback` as a redirect URI too.
+Set `OGS_ORIGIN=https://beta.online-go.com` to use the OGS test site, which needs
+its own client ID.
+
+Watching games was checked against messages and pages from the live site, and some
+of those games are now test data. Signing in and playing moves have only been
+tested with a stand-in server. Ranks are the ones players had when the game began,
+so they can differ from the current rank OGS shows.
+
+## KataGo (optional)
+
+[KataGo](https://github.com/lightvector/KataGo) is a free, very strong Go engine.
+The server starts it when first needed and stops it after ten idle minutes. It uses
+about 1 GB of memory while running.
+
+```sh
+brew install katago     # about 360 MB, with a strong network included
+mkdir -p models
+curl -L -o models/b18c384nbt-humanv0.bin.gz https://media.katagotraining.org/uploaded/networks/models_extra/b18c384nbt-humanv0.bin.gz
+```
+
+The second download (99 MB) adds the opponents that play like people. Their names
+give an order, not a rank. To use other files, set the paths in `.env`.
+
+Anyone who can reach your server can use its KataGo. Requests are checked and limited
+to eight at a time, but add your own rate limit before putting it on the internet.
+
+## Rules
+
+Area scoring, no suicide, and positional superko (no whole-board position may
+repeat). After two passes, players mark dead stones and both accept the score.
+OGS games follow whatever rules OGS applies.
+
+## Code
+
+| Path | What it does |
+| --- | --- |
+| `src/go/` | Rules, scoring, study trees and SGF files. No UI or network code; the server uses it too. |
+| `src/ai/` | Computer player (Monte Carlo tree search) in a web worker. |
+| `src/ogs/` | OGS sign-in, realtime socket and game format. |
+| `src/screens/`, `src/ui/` | One screen per way to play, plus shared pieces. |
+| `server/rooms.ts` | Friend games. Applies the rules itself. |
+| `server/katago.ts`, `server/engineApi.ts` | Runs KataGo and answers move and analysis requests. |
+| `server/ogsProxy.ts` | Forwards four OGS REST calls and nothing else. |
+
+Friend games live in the server's memory, so restarting it ends them. Run a
+single server process, or move `Rooms` to a shared store first.
