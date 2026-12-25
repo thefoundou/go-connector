@@ -2,6 +2,7 @@ import type { Game } from '../go/game.ts'
 import type { Color } from '../go/board.ts'
 import { type Analysis, type EngineGame, type KataLevel, type ReviewMessage, KATA_LEVELS } from '../engineProtocol.ts'
 import type { Level, Reply } from './engine.ts'
+import type { Estimate } from './estimate.ts'
 import type { Moment } from './review.ts'
 import type { Job, JobResult } from './worker.ts'
 
@@ -104,6 +105,16 @@ export class Thinker {
 
   dead(game: Game, done: (dead: number[]) => void) {
     this.ask((id) => ({ id, game, job: 'dead' }), (r) => r.dead && done(r.dead))
+  }
+
+  /** Always the built-in computer, so it works without a server. */
+  estimate(game: Game, done: (estimate: Estimate) => void) {
+    this.ask((id) => ({ id, game, job: 'estimate' }), (r) => r.estimate && done(r.estimate))
+  }
+
+  /** KataGo's version of the same. */
+  influence(game: Game, done: (estimate: Estimate) => void, fail: (message: string) => void) {
+    this.fromServer((s) => askServer<Estimate>('influence', { game: forServer(game) }, s), done, fail)
   }
 
   stop() {

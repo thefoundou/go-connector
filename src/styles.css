@@ -95,6 +95,7 @@ button, .button, select, input, textarea {
 button, .button { cursor: pointer; font-weight: 700; }
 .button { display: inline-flex; align-items: center; text-decoration: none; }
 button:hover:not(:disabled), .button:hover { border-color: var(--accent); }
+button[aria-pressed='true'] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 button:disabled { opacity: 0.55; cursor: default; }
 .primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .danger { color: var(--danger); border-color: var(--danger); }

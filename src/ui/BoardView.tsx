@@ -11,6 +11,8 @@ interface Props {
   dead?: number[]
   /** Territory owner per point, shown as small squares. */
   owner?: Uint8Array
+  /** Who each point leans towards, from 1 for Black to -1 for White. Shown as squares that grow with the lean. */
+  lean?: number[]
   /** Colour of the preview stone. Leave out when the player cannot move. */
   preview?: Color | null
   /** A chosen but not yet played point. */
@@ -25,8 +27,10 @@ interface Props {
 }
 
 const CELL = 10
+/** Points that lean less than this could go either way. */
+export const LEANS = 0.2
 
-export function BoardView({ size, board, last, dead = [], owner, preview, pending, marks, nextMove, ringed = [], onPoint }: Props) {
+export function BoardView({ size, board, last, dead = [], owner, lean, preview, pending, marks, nextMove, ringed = [], onPoint }: Props) {
   const [hover, setHover] = useState<number | null>(null)
   const [cursor, setCursor] = useState<number | null>(null)
   const span = (size + 1) * CELL
@@ -106,6 +110,11 @@ export function BoardView({ size, board, last, dead = [], owner, preview, pendin
             <rect key={at} x={px(at) - 1.5} y={py(at) - 1.5} width="3" height="3" className={o === BLACK ? 'own-black' : 'own-white'} />
           ) : null,
         )}
+        {lean?.map((v, at) => {
+          if (Math.abs(v) < LEANS || (board[at] && !deadSet.has(at))) return null
+          const side = 1 + 4 * Math.abs(v)
+          return <rect key={at} x={px(at) - side / 2} y={py(at) - side / 2} width={side} height={side} className={v > 0 ? 'own-black' : 'own-white'} />
+        })}
         {ringed.map((at) => board[at] ? (
           <circle key={at} cx={px(at)} cy={py(at)} r="4.7" className="ringed" />
         ) : null)}

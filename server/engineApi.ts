@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Reply } from '../src/ai/engine.ts'
+import type { Estimate } from '../src/ai/estimate.ts'
 import { type Moment, WORTH_REVIEWING, costliest, spread, whatChanged } from '../src/ai/review.ts'
 import { type Analysis, type KataLevel, type ReviewMessage, KATA_LEVELS } from '../src/engineProtocol.ts'
 import { type Color, BLACK, PASS, WHITE, other, pointName } from '../src/go/board.ts'
@@ -23,7 +24,7 @@ const PROFILES: Record<Exclude<KataLevel, 'katago'>, string> = {
   expert: 'rank_4d',
 }
 
-/** Handles /engine/move, /engine/analysis and /engine/review. Nothing is stored. */
+/** Handles /engine/move, /engine/analysis, /engine/influence and /engine/review. Nothing is stored. */
 export async function handleEngine(engine: Katago | null, path: string, req: IncomingMessage, res: ServerResponse) {
   const reply = (status: number, body: object) => {
     if (res.headersSent) res.end(`${JSON.stringify(body)}\n`)
@@ -34,7 +35,7 @@ export async function handleEngine(engine: Katago | null, path: string, req: Inc
     if (!res.headersSent) res.writeHead(200, { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store' })
     res.write(`${JSON.stringify(message)}\n`)
   }
-  const work = path === '/move' ? move : path === '/analysis' ? analyse : path === '/review' ? review : null
+  const work = path === '/move' ? move : path === '/analysis' ? analyse : path === '/influence' ? influence : path === '/review' ? review : null
   if (!work) return reply(404, { error: 'Unknown request.' })
   if (req.method !== 'POST') return reply(405, { error: 'Unknown request.' })
   // Browsers do not let other sites send this type here, so they cannot use up the engine.
@@ -177,6 +178,18 @@ async function analyse(engine: Katago, body: { game?: unknown } | null, signal: 
     instead: n ? bestLine(results[0], game.size) : null,
     change: n ? changeAt(game, n, results[0], now) : null,
   }
+}
+
+/** Who KataGo expects to own each point. */
+async function influence(engine: Katago, body: { game?: unknown } | null, signal: AbortSignal): Promise<Estimate> {
+  const { game, pos } = readGame(body?.game)
+  // One look by the network, without a search. It is over ten times faster, which matters when
+  // stepping through moves, and hardly ever picks a different side.
+  const [r] = await engine.query({ ...toQuery(game), maxVisits: 1, includeOwnership: true }, signal)
+  if (!r.ownership) throw new EngineError('KataGo could not judge this position.')
+  const lean = r.ownership.map((v) => Math.round(v * 100) / 100)
+  const dead = lean.flatMap((v, at) => (pos.board[at] && v * (pos.board[at] === BLACK ? 1 : -1) < -0.3 ? [at] : []))
+  return { dead, lean }
 }
 
 let reviews = 0

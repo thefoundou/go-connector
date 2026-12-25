@@ -12,6 +12,8 @@ export type KataLevel = (typeof KATA_LEVELS)[number]
 export type EngineGame = Pick<Game, 'size' | 'komi' | 'setup' | 'moves'>
 export interface MoveRequest { game: EngineGame; level: KataLevel }
 export interface AnalysisRequest { game: EngineGame }
+/** Answered with an `Estimate`, like the built-in computer's. */
+export interface InfluenceRequest { game: EngineGame }
 /** `side` is whose moves to look at, or null for both. */
 export interface ReviewRequest { game: EngineGame; side: Color | null }
 /** A review takes a while, so it answers with one of these per line as it goes. */
