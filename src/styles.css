@@ -157,11 +157,100 @@ textarea { width: 100%; resize: vertical; }
 .mini { display: block; width: 6rem; height: 6rem; border-radius: 3px; background: var(--wood); }
 .mini path { stroke: var(--wood-line); stroke-width: 0.05; fill: none; }
 
-@media (max-width: 860px) {
-  .play { grid-template-columns: minmax(0, 40rem); }
-  nav { width: 100%; }
-}
-@media (max-width: 440px) {
-  nav { flex-wrap: wrap; gap: 0 0.7rem; font-size: 0.93rem; }
-}
 .board:focus:not(:focus-visible) { outline: none; }
+
+/* Wrappers that only matter on phones. */
+.status, .choices, .advice { display: contents; }
+.narrow { display: none; }
+.actions { width: 100%; }
+
+.sheet {
+  width: 100%; max-width: 40rem; max-height: 85dvh; margin: auto auto 0; padding: 0; border: 0;
+  border-radius: 12px 12px 0 0; background: var(--page); color: var(--ink); overscroll-behavior: contain;
+}
+.sheet::backdrop { background: rgb(0 0 0 / 0.5); }
+.sheet-body { display: grid; gap: 1rem; justify-items: start; padding: 0 1rem 1.25rem; }
+.sheet-top {
+  position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between;
+  width: 100%; padding: 0.75rem 0 0.5rem; background: var(--page);
+}
+
+/* Phones, either way up. Keep the query in step with usePhone() in ui/Sheet.tsx. */
+@media (max-width: 860px), (max-height: 500px) {
+  .wide { display: none; }
+  .narrow { display: inline; }
+  .top { flex-wrap: nowrap; gap: 0.75rem; padding: 0 0.5rem; }
+  .brand { flex: none; }
+  .brand span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  nav { flex: 1; min-width: 0; gap: 0.85rem; font-size: 0.93rem; scrollbar-width: none; }
+
+  /* The page fits the screen exactly, so there is nothing to scroll. */
+  body:has(.play) { overflow: hidden; overscroll-behavior: none; }
+  body:has(.play) #root { display: flex; flex-direction: column; height: 100dvh; }
+  main:has(.play) { flex: 1; min-height: 0; padding: 0 0.5rem 0.5rem; }
+
+  /* The board is as wide as fits above --panel, which is the same at every point in a game, so it never jumps. */
+  .play {
+    --panel: 12.5rem;
+    container-type: size; display: flex; flex-direction: column; align-items: center; gap: 0.4rem; height: 100%;
+  }
+  .play.roomy { --panel: 13.5rem; }
+  .board-frame { flex: none; width: max(12rem, min(100cqw, 100cqh - var(--panel) - 0.4rem)); }
+
+  /* Scrolls by itself only when the contents cannot fit, such as with very large text. */
+  .panel {
+    position: relative; display: flex; flex-direction: column; gap: 0.4rem; flex: 1; width: 100%; max-width: 40rem;
+    min-height: 0; padding: 0; overflow-y: auto; overscroll-behavior: contain; font-size: 0.93rem; line-height: 1.4;
+  }
+  .panel > * { flex: none; }
+  .panel h1 { font-size: 1.1rem; }
+  .status { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 0.75rem; }
+  .status .sub { font-size: 0.875rem; }
+  .status .score { font-size: 1rem; }
+
+  .players { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; }
+  /* The name, then the note and captures on one line if they fit. */
+  .player {
+    position: relative; display: flex; flex-wrap: wrap; align-content: center; gap: 0 0.4rem; min-width: 0;
+    padding: 0.2rem 0.3rem 0.2rem 2rem; line-height: 1.3;
+  }
+  .player .stone { position: absolute; left: 0.35rem; top: calc(50% - 0.625rem); width: 1.25rem; height: 1.25rem; }
+  .who { display: contents; }
+  .who strong { flex: 0 0 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .panel .actions { gap: 0.4rem; }
+  .panel .actions > button, .panel .actions > .button { flex: 1 1 auto; justify-content: center; padding: 0.4rem 0.6rem; }
+  /* One row, however narrow the phone, so the buttons stay put. */
+  .panel .steps { flex-wrap: nowrap; gap: 0.25rem; }
+  .panel .steps > button { padding: 0.4rem 0.3rem; white-space: nowrap; }
+  .panel > button { width: 100%; }
+  .panel .notice { width: 100%; padding: 0.5rem 0.75rem; }
+
+  .choices { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; }
+  .choices .choice > div { gap: 0.3rem; }
+  .choices .choice legend { margin: 0; font-size: 0.875rem; }
+  .choices .choice span { padding: 0.4rem 0.6rem; }
+
+  /* These take whatever height is left, and scroll by themselves. */
+  .panel > .tree, .panel > .analysis, .advice { flex: 1 1 0; max-height: none; overflow-y: auto; overscroll-behavior: contain; }
+  .panel > .tree { min-height: 2.4rem; padding: 0.25rem; align-content: start; }
+  .scrub { min-height: 2.25rem; }
+  .panel > .analysis { min-height: 3.5rem; padding: 0.5rem; align-content: start; }
+  .advice { display: grid; gap: 0.4rem; align-content: start; min-height: 4rem; }
+  .comment { max-height: 2.8em; overflow-y: auto; white-space: pre-line; }
+
+  .share { grid-template-columns: 1fr auto; align-items: end; gap: 0.4rem; }
+  .share .sub { grid-column: 1 / -1; }
+}
+
+@media (max-width: 440px) {
+  nav { gap: 0.7rem; font-size: 0.875rem; }
+  /* With every tab showing there is no room for the logo, which only repeats the first one. */
+  .top:has(nav a:nth-child(6)) .brand { display: none; }
+}
+
+/* Held sideways, the board goes beside the controls. */
+@media (max-width: 860px) and (orientation: landscape), (max-height: 500px) {
+  .play { flex-direction: row; align-items: stretch; justify-content: center; gap: 0.75rem; }
+  .board-frame { width: min(100cqh, 100cqw - 17rem); }
+}

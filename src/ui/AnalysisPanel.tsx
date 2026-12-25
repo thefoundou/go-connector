@@ -9,7 +9,8 @@ interface Props {
   /** Reasons that could be proved, for the last move and for the best one. */
   reasons: string[]
   onPlay: (at: number) => void
-  onHide: () => void
+  /** Left out where another button hides it. */
+  onHide?: () => void
 }
 
 /** Engine numbers are estimates, so they are rounded to half points. */
@@ -40,7 +41,7 @@ export function AnalysisPanel({ analysis: { lead, best, lastLoss }, size, mover,
           </li>
         ))}
       </ol>
-      <button onClick={onHide}>Hide analysis</button>
+      {onHide && <button onClick={onHide}>Hide analysis</button>}
     </div>
   )
 }

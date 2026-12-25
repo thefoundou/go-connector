@@ -40,7 +40,7 @@ export function OgsMoments({ game, moments, side, shown, onShow }: Props) {
       <ol>
         {moments.map((m, i) => (
           <li key={m.move}>
-            <button aria-current={shown === m.move ? 'true' : undefined} onClick={() => onShow(m.move)}>
+            <button data-close="" aria-current={shown === m.move ? 'true' : undefined} onClick={() => onShow(m.move)}>
               <strong>Move {m.move}: {names[i]}</strong>
               <span className="note">lost about {points(m.loss)}</span>
             </button>

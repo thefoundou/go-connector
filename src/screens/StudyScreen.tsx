@@ -17,6 +17,7 @@ import { Players } from '../ui/Players.tsx'
 import { PositionEditor } from '../ui/PositionEditor.tsx'
 import { Retry } from '../ui/Retry.tsx'
 import { type KeyMoment, ReviewPanel } from '../ui/ReviewPanel.tsx'
+import { Sheet, usePhone } from '../ui/Sheet.tsx'
 import { useSaved } from '../ui/saved.ts'
 import { Choice, Notice } from '../ui/SetupFields.tsx'
 import { StudyTree } from '../ui/StudyTree.tsx'
@@ -72,6 +73,7 @@ export function StudyScreen() {
   /** Only ever for the position on the board, and only when asked for. */
   const [analysis, setAnalysis] = useState<Analysis | 'working' | null>(null)
   const engine = useEngine()
+  const phone = usePhone()
   const thinker = useRef<Thinker>(null)
   thinker.current ??= new Thinker()
 
@@ -216,6 +218,72 @@ export function StudyScreen() {
   const takeBack = practice ? path[path.length - (pos.turn === practice.me ? 3 : 2)] : undefined
   const canTakeBack = practice && takeBack && path.indexOf(takeBack) >= path.indexOf(practice.from)
 
+  const analysisPanel = engine && !counting && found ? (
+    <AnalysisPanel analysis={found} size={game.size}
+      reasons={explained.length || lost < WORTH_REVIEWING ? explained.map((r) => r.text) : [NO_REASON]}
+      mover={node.move === undefined ? null : other(pos.turn)} onPlay={play} onHide={phone ? undefined : () => setAnalysis(null)} />
+  ) : null
+  const analyseButton = engine && !counting && (
+    phone && found ? <button aria-label="Hide analysis" onClick={() => setAnalysis(null)}>Hide</button>
+      : <button disabled={analysis === 'working'} onClick={analyse}>{analysis === 'working' ? 'Analysing…' : phone ? 'Analyse' : 'Analyse this position'}</button>
+  )
+  const tree = <StudyTree study={study} current={at} onSelect={go} />
+  const deeper = (
+    <>
+      {engine && (
+        <ReviewPanel
+          study={study} open={saved.review !== undefined} at={at} side={review.side} moments={moments} solved={new Set(review.solved)}
+          onSide={(side) => setSaved({ ...saved, review: { ...review, side } })}
+          onDone={(found) => setSaved((s) => ({ ...s, review: { side: s.review?.side ?? null, moments: found, solved: [] } }))}
+          onTry={tryMoment}
+        />
+      )}
+      {!counting && (
+        <details className="setup">
+          <summary>Play on from here</summary>
+          <Choice
+            legend="You play" value={side ?? pos.turn} onChange={setSide}
+            options={[{ value: BLACK, label: 'Black' }, { value: WHITE, label: 'White' }]}
+          />
+          <LevelField engine={engine} value={level} onChange={setLevel} />
+          {game.size === 19 && !isKata(level) && <p className="sub">The built-in computer is weak on a 19×19 board.</p>}
+          <button className="primary" onClick={() => setSaved({ ...saved, practice: { from: at, me: side ?? pos.turn, level } })}>
+            Play the computer
+          </button>
+        </details>
+      )}
+    </>
+  )
+  const upkeep = (
+    <>
+      {at !== ROOT && (
+        <div className="actions">
+          {deleting ? (
+            <>
+              <button className="danger" data-close="" onClick={() => setSaved({ ...saved, study: removeNode(study, at), at: node.parent! })}>
+                Delete this move and all after it
+              </button>
+              <button onClick={() => setDeleting(false)}>Keep it</button>
+            </>
+          ) : (
+            <>
+              {!onMain && <button data-close="" onClick={() => setSaved({ ...saved, study: makeMain(study, at) })}>Make main line</button>}
+              <button onClick={() => setDeleting(true)}>Delete from here…</button>
+            </>
+          )}
+        </div>
+      )}
+      <label className="field">
+        Note for this position
+        <textarea rows={2} value={node.comment ?? ''} onChange={(e) => setSaved({ ...saved, study: setComment(study, at, e.target.value) })} />
+      </label>
+      <div className="actions">
+        <button onClick={() => setEditing(true)}>New study or open SGF</button>
+        <button onClick={() => saveFile('study.sgf', studyToSgf(study))}>Save as SGF</button>
+      </div>
+    </>
+  )
+
   return (
     <div className="play">
       <BoardView
@@ -225,12 +293,14 @@ export function StudyScreen() {
         onPoint={canPlay ? play : undefined}
       />
       <section className="panel" aria-label="Study">
-        <h1 aria-live="polite">{line}</h1>
-        <p className="sub">
-          {node.move === undefined ? 'Starting position'
-            : `Move ${game.moves.length}: ${colorName(other(pos.turn))} ${node.move === PASS ? 'passed' : `played ${pointName(node.move, game.size)}`}`}
-          {score && '. The computer guessed which stones are dead.'}
-        </p>
+        <div className="status">
+          <h1 aria-live="polite">{line}</h1>
+          <p className="sub">
+            {node.move === undefined ? 'Starting position'
+              : `Move ${game.moves.length}: ${colorName(other(pos.turn))} ${node.move === PASS ? 'passed' : `played ${pointName(node.move, game.size)}`}`}
+            {score && '. The computer guessed which stones are dead.'}
+          </p>
+        </div>
         <Players
           turn={counting || practice?.resigned ? null : pos.turn}
           black={{ name: name(BLACK), captures: pos.captures[BLACK] }}
@@ -261,64 +331,20 @@ export function StudyScreen() {
           </>
         ) : (
           <>
-            <div className="actions" role="group" aria-label="Step through moves">
+            <div className="actions steps" role="group" aria-label="Step through moves">
               <button disabled={at === ROOT} onClick={() => go(ROOT)}>Start</button>
               <button disabled={node.parent === null} onClick={() => go(node.parent!)}>Back</button>
               <button disabled={!node.children.length} onClick={() => go(node.children[0])}>Next</button>
               <button disabled={counting} onClick={() => play(PASS)}>Pass</button>
+              {phone && analyseButton}
+              {phone && <Sheet label="More">{deeper}{upkeep}</Sheet>}
             </div>
-            {engine && !counting && (found
-              ? <AnalysisPanel analysis={found} size={game.size} reasons={explained.length || lost < WORTH_REVIEWING ? explained.map((r) => r.text) : [NO_REASON]} mover={node.move === undefined ? null : other(pos.turn)} onPlay={play} onHide={() => setAnalysis(null)} />
-              : <button disabled={analysis === 'working'} onClick={analyse}>{analysis === 'working' ? 'Analysing…' : 'Analyse this position'}</button>
-            )}
-            {engine && (
-              <ReviewPanel
-                study={study} open={saved.review !== undefined} at={at} side={review.side} moments={moments} solved={new Set(review.solved)}
-                onSide={(side) => setSaved({ ...saved, review: { ...review, side } })}
-                onDone={(found) => setSaved((s) => ({ ...s, review: { side: s.review?.side ?? null, moments: found, solved: [] } }))}
-                onTry={tryMoment}
-              />
-            )}
-            {!counting && (
-              <details className="setup">
-                <summary>Play on from here</summary>
-                <Choice
-                  legend="You play" value={side ?? pos.turn} onChange={setSide}
-                  options={[{ value: BLACK, label: 'Black' }, { value: WHITE, label: 'White' }]}
-                />
-                <LevelField engine={engine} value={level} onChange={setLevel} />
-                {game.size === 19 && !isKata(level) && <p className="sub">The built-in computer is weak on a 19×19 board.</p>}
-                <button className="primary" onClick={() => setSaved({ ...saved, practice: { from: at, me: side ?? pos.turn, level } })}>
-                  Play the computer
-                </button>
-              </details>
-            )}
-            <StudyTree study={study} current={at} onSelect={go} />
-            {at !== ROOT && (
-              <div className="actions">
-                {deleting ? (
-                  <>
-                    <button className="danger" onClick={() => setSaved({ ...saved, study: removeNode(study, at), at: node.parent! })}>
-                      Delete this move and all after it
-                    </button>
-                    <button onClick={() => setDeleting(false)}>Keep it</button>
-                  </>
-                ) : (
-                  <>
-                    {!onMain && <button onClick={() => setSaved({ ...saved, study: makeMain(study, at) })}>Make main line</button>}
-                    <button onClick={() => setDeleting(true)}>Delete from here…</button>
-                  </>
-                )}
-              </div>
-            )}
-            <label className="field">
-              Note for this position
-              <textarea rows={2} value={node.comment ?? ''} onChange={(e) => setSaved({ ...saved, study: setComment(study, at, e.target.value) })} />
-            </label>
-            <div className="actions">
-              <button onClick={() => setEditing(true)}>New study or open SGF</button>
-              <button onClick={() => saveFile('study.sgf', studyToSgf(study))}>Save as SGF</button>
-            </div>
+            {phone ? (
+              <>
+                {node.comment && <p className="comment">{node.comment}</p>}
+                {analysisPanel ?? tree}
+              </>
+            ) : <>{analysisPanel ?? analyseButton}{deeper}{tree}{upkeep}</>}
           </>
         )}
       </section>
