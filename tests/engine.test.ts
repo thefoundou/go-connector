@@ -84,6 +84,26 @@ describe('analysis', () => {
   })
 })
 
+describe('influence', () => {
+  it('reports who KataGo expects to own each point, and the stones it expects to die', async () => {
+    const ownership = Array.from({ length: 81 }, (_, i) => (i === 40 ? -0.904 : i === 8 ? -0.2 : 0.5))
+    const spy = vi.spyOn(engine, 'query').mockResolvedValue([
+      { turnNumber: 2, rootInfo: { scoreLead: 0, winrate: 0.5, visits: 1 }, moveInfos: [], ownership },
+    ])
+    // Black's E5 is expected to die. White's J9 is not, and empty points cannot.
+    const { status, body } = await post('influence', { game: game(7.5, [40, 8]) })
+    expect(status).toBe(200)
+    expect(body.dead).toEqual([40])
+    expect([body.lean.length, body.lean[40], body.lean[0]]).toEqual([81, -0.9, 0.5])
+    spy.mockRestore()
+  })
+  it('refuses illegal games, and says so when KataGo gives no answer', async () => {
+    expect((await post('influence', { game: game(7.5, [40, 40]) })).status).toBe(400)
+    expect(await post('influence', { game: game() })).toMatchObject({ status: 503, body: { error: /could not judge/ } })
+    expect((await post('influence', { game: game() }, off.base)).status).toBe(503)
+  })
+})
+
 describe('whole-game review', () => {
   const lines = { better: [D4, 40], reply: [D4, 40], change: null }
   const ten = [0, 1, 2, 3, 4, 5, 6, 7, 40, 41]

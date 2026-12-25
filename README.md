@@ -31,7 +31,10 @@ npm start          # serve dist/ and the game server on one port (8787)
   KataGo set up (below), five more on every board size.
 - **Study**: set up any position, try moves and branches, and play it out against
   the computer. Each retry is kept as a branch. One study is kept in your browser.
-  Open and save studies as SGF, the usual Go file format. With KataGo, ask for
+  Open and save studies as SGF, the usual Go file format. **Score** counts what each
+  side has secured so far, and **Influence** shows who is stronger where. Both are rough
+  guesses that run in your browser, except that KataGo judges influence when it is set up.
+  With KataGo, ask for
   the score, the best moves and how many points the last move lost, or review a
   whole game: it finds the three costliest moves, lets you retry each one, and says
   why a move was bad when it can.

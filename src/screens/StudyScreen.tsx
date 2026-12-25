@@ -1,17 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { type AnyLevel, Thinker, isKata } from '../ai/client.ts'
+import type { Estimate } from '../ai/estimate.ts'
 import { NO_REASON, type Reason, whyBad, whyBetter } from '../ai/explain.ts'
 import { WORTH_REVIEWING } from '../ai/review.ts'
 import type { Analysis } from '../engineProtocol.ts'
 import { type Color, BLACK, PASS, WHITE, colorName, other, pointName } from '../go/board.ts'
 import { positionOf, whyIllegal } from '../go/game.ts'
-import { areaScore } from '../go/score.ts'
+import { areaScore, scoreSoFar } from '../go/score.ts'
 import { studyToSgf } from '../go/sgf.ts'
 import {
   ROOT, type Study, addMove, gameAt, mainLine, makeMain, newStudy, nodeOf, pathTo, removeNode, setComment, studyFromGame,
 } from '../go/study.ts'
 import { AnalysisPanel } from '../ui/AnalysisPanel.tsx'
 import { BoardView } from '../ui/BoardView.tsx'
+import { EstimatePanel, type View } from '../ui/EstimatePanel.tsx'
 import { LevelField, useEngine } from '../ui/LevelField.tsx'
 import { Players } from '../ui/Players.tsx'
 import { PositionEditor } from '../ui/PositionEditor.tsx'
@@ -72,10 +74,18 @@ export function StudyScreen() {
   const [failed, setFailed] = useState<string | null>(null)
   /** Only ever for the position on the board, and only when asked for. */
   const [analysis, setAnalysis] = useState<Analysis | 'working' | null>(null)
+  /** Stays on while stepping through moves, until turned off. */
+  const [view, setView] = useState<View | null>(null)
+  const [estimate, setEstimate] = useState<Estimate | null>(null)
+  /** Who made the estimate on show. */
+  const [byKata, setByKata] = useState(false)
   const engine = useEngine()
   const phone = usePhone()
   const thinker = useRef<Thinker>(null)
   thinker.current ??= new Thinker()
+  // Its own, so the effects below do not stop each other's work.
+  const estimator = useRef<Thinker>(null)
+  estimator.current ??= new Thinker()
 
   const game = useMemo(() => gameAt(study, at), [study, at])
   const pos = useMemo(() => positionOf(game), [game])
@@ -120,7 +130,36 @@ export function StudyScreen() {
     // Notes change the study but not the position, and must not restart the computer.
   }, [at, thinking, counting, editing])
 
+  // A finished game is counted anyway, and practice is without help.
+  const shown = counting || practice ? null : view
+  const estimating = shown !== null && !editing
+  const askKata = shown === 'influence' && engine !== null
+  useEffect(() => {
+    if (!estimating) return
+    const t = estimator.current!
+    const use = (kata: boolean) => (e: Estimate) => {
+      setByKata(kata)
+      setEstimate(e)
+    }
+    const builtIn = () => t.estimate(game, use(false))
+    // The built-in guess is better than nothing when KataGo is busy or has stopped.
+    if (askKata) t.influence(game, use(true), builtIn)
+    else builtIn()
+    return () => {
+      t.stop()
+      setEstimate(null)
+    }
+    // As above, notes must not start it again. Opening another study can leave `at` the same.
+  }, [at, estimating, askKata, study.setup, study.size])
+
+  /** The board has room for one set of marks at a time, so this and analysis replace each other. */
+  const show = (next: View | null) => {
+    if (analysis === 'working') thinker.current!.stop()
+    setAnalysis(null)
+    setView(next)
+  }
   const analyse = () => {
+    setView(null)
     setAnalysis('working')
     setError(null)
     thinker.current!.analyse(game, setAnalysis, (message) => {
@@ -187,6 +226,7 @@ export function StudyScreen() {
   const path = pathTo(study, at)
   const onMain = path.every((id, i) => i === 0 || nodeOf(study, path[i - 1]).children[0] === id)
   const score = counting && dead ? areaScore(pos.board, game.size, game.komi, dead) : null
+  const soFar = estimate && shown ? scoreSoFar(pos.board, game.size, game.komi, estimate.dead, estimate.lean) : null
   const lead = score ? score.black - score.white : 0
   // The next move on this line shows its move number, ringed, and other branches show letters.
   // Both would give the answer away while practising.
@@ -223,9 +263,15 @@ export function StudyScreen() {
       reasons={explained.length || lost < WORTH_REVIEWING ? explained.map((r) => r.text) : [NO_REASON]}
       mover={node.move === undefined ? null : other(pos.turn)} onPlay={play} onHide={phone ? undefined : () => setAnalysis(null)} />
   ) : null
-  const analyseButton = engine && !counting && (
+  const estimatePanel = shown && <EstimatePanel view={shown} estimate={estimate} byKata={byKata} score={soFar} komi={game.komi} />
+  const estimateButtons = !counting && (['score', 'influence'] as const).map((v) => (
+    <button key={v} data-close="" aria-pressed={shown === v} onClick={() => show(shown === v ? null : v)}>
+      {v === 'score' ? 'Score' : 'Influence'}
+    </button>
+  ))
+  const analyseButton = phone && shown ? <button aria-label={`Hide ${shown}`} onClick={() => show(null)}>Hide</button> : engine && !counting && (
     phone && found ? <button aria-label="Hide analysis" onClick={() => setAnalysis(null)}>Hide</button>
-      : <button disabled={analysis === 'working'} onClick={analyse}>{analysis === 'working' ? 'Analysing…' : phone ? 'Analyse' : 'Analyse this position'}</button>
+      : <button disabled={analysis === 'working'} onClick={analyse}>{analysis === 'working' ? 'Analysing…' : 'Analyse'}</button>
   )
   const tree = <StudyTree study={study} current={at} onSelect={go} />
   const deeper = (
@@ -288,7 +334,8 @@ export function StudyScreen() {
     <div className="play">
       <BoardView
         size={game.size} board={pos.board} last={node.move ?? null} marks={marks} nextMove={nextMove} ringed={ringed}
-        dead={dead ?? []} owner={score?.owner}
+        dead={dead ?? (shown && estimate?.dead) ?? []} owner={score?.owner ?? (shown === 'score' ? soFar?.owner : undefined)}
+        lean={shown === 'influence' ? estimate?.lean : undefined}
         preview={canPlay ? pos.turn : null}
         onPoint={canPlay ? play : undefined}
       />
@@ -337,14 +384,20 @@ export function StudyScreen() {
               <button disabled={!node.children.length} onClick={() => go(node.children[0])}>Next</button>
               <button disabled={counting} onClick={() => play(PASS)}>Pass</button>
               {phone && analyseButton}
-              {phone && <Sheet label="More">{deeper}{upkeep}</Sheet>}
+              {phone && <Sheet label="More">{!counting && <div className="actions">{estimateButtons}</div>}{deeper}{upkeep}</Sheet>}
             </div>
             {phone ? (
               <>
                 {node.comment && <p className="comment">{node.comment}</p>}
-                {analysisPanel ?? tree}
+                {estimatePanel ?? analysisPanel ?? tree}
               </>
-            ) : <>{analysisPanel ?? analyseButton}{deeper}{tree}{upkeep}</>}
+            ) : (
+              <>
+                {!counting && <div className="actions">{!found && analyseButton}{estimateButtons}</div>}
+                {estimatePanel ?? analysisPanel}
+                {deeper}{tree}{upkeep}
+              </>
+            )}
           </>
         )}
       </section>
