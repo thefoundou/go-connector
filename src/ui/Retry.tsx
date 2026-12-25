@@ -9,6 +9,7 @@ import { type Game, positionAfter, positionOf, whyIllegal } from '../go/game.ts'
 import { AnalysisPanel, points } from './AnalysisPanel.tsx'
 import { BoardView } from './BoardView.tsx'
 import { Players } from './Players.tsx'
+import { usePhone } from './Sheet.tsx'
 
 type Verdict =
   | { kind: 'checking' }
@@ -42,6 +43,7 @@ export function Retry({ before, mistake, onTry, onAnswer, onNext, leaveLabel, on
   const [hintCount, setHintCount] = useState(0)
   const [answer, setAnswer] = useState<Analysis | 'working' | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const phone = usePhone()
   const thinker = useRef<Thinker>(null)
   thinker.current ??= new Thinker()
   useEffect(() => () => thinker.current!.stop(), [])
@@ -110,8 +112,10 @@ export function Retry({ before, mistake, onTry, onAnswer, onNext, leaveLabel, on
   const lost = points(mistake.loss)
   const good = verdict?.kind === 'good'
 
+  const analysis = found && <AnalysisPanel analysis={found} size={size} reasons={best ? [best.text] : []} mover={null} onPlay={play} onHide={() => setAnswer(null)} />
+
   return (
-    <div className="play">
+    <div className="play roomy">
       <BoardView
         size={size} board={pos.board} last={last} ringed={ringed}
         marks={found ? new Map(found.best.map((m, i) => [m.at, String(i + 1)])) : undefined}
@@ -119,32 +123,40 @@ export function Retry({ before, mistake, onTry, onAnswer, onNext, leaveLabel, on
         onPoint={tried === null ? play : undefined}
       />
       <section className="panel" aria-label="Find a better move">
-        <h1 aria-live="polite">Find a better move for {colorName(mover)}</h1>
-        <p className="sub">
-          {last === undefined ? 'Starting position'
-            : `Move ${before.moves.length + (tried === null ? 0 : 1)}: ${colorName(other(pos.turn))} ${last === PASS ? 'passed' : `played ${pointName(last, size)}`}`}
-        </p>
-        <Players
-          turn={pos.turn}
-          black={{ name: colorName(BLACK), captures: pos.captures[BLACK] }}
-          white={{ name: colorName(WHITE), note: `${komi} komi`, captures: pos.captures[WHITE] }}
-        />
-        {error && <p className="error" role="alert">{error}</p>}
-        <p>
-          In the game, {colorName(mover)} {mistake.move === PASS ? 'passed' : `played ${pointName(mistake.move, size)}`} and lost about {lost}. Find something better on the board.
-        </p>
-        {verdict && (
-          <p className="notice" role="status">
-            {verdict.kind === 'checking' ? 'Checking your move…'
-              : verdict.kind === 'same' ? 'That is the move from the game. Try a different one.'
-              : verdict.kind === 'good' ? <><strong>Well found.</strong> That is about as good as the best move.</>
-              : verdict.kind === 'better' ? <><strong>Better, but there is more.</strong> That loses about {points(verdict.loss)} instead of {lost}.</>
-              : <><strong>Not this one.</strong> That loses about {points(verdict.loss)}.</>}
+        <div className="status">
+          <h1 aria-live="polite">Find a better move for {colorName(mover)}</h1>
+          <p className="sub">
+            {last === undefined ? 'Starting position'
+              : `Move ${before.moves.length + (tried === null ? 0 : 1)}: ${colorName(other(pos.turn))} ${last === PASS ? 'passed' : `played ${pointName(last, size)}`}`}
           </p>
+        </div>
+        {/* The heading already says whose move it is, and on a phone the advice needs the room. */}
+        {!phone && (
+          <Players
+            turn={pos.turn}
+            black={{ name: colorName(BLACK), captures: pos.captures[BLACK] }}
+            white={{ name: colorName(WHITE), note: `${komi} komi`, captures: pos.captures[WHITE] }}
+          />
         )}
-        {reasons.map((r) => <p key={r}>{r}</p>)}
-        {shownHints.length > 0 && <ul className="hints">{shownHints.map((h) => <li key={h.text}>{h.text}</li>)}</ul>}
-        {children}
+        <div className="advice">
+          {error && <p className="error" role="alert">{error}</p>}
+          <p>
+            In the game, {colorName(mover)} {mistake.move === PASS ? 'passed' : `played ${pointName(mistake.move, size)}`} and lost about {lost}. Find something better on the board.
+          </p>
+          {verdict && (
+            <p className="notice" role="status">
+              {verdict.kind === 'checking' ? 'Checking your move…'
+                : verdict.kind === 'same' ? 'That is the move from the game. Try a different one.'
+                : verdict.kind === 'good' ? <><strong>Well found.</strong> That is about as good as the best move.</>
+                : verdict.kind === 'better' ? <><strong>Better, but there is more.</strong> That loses about {points(verdict.loss)} instead of {lost}.</>
+                : <><strong>Not this one.</strong> That loses about {points(verdict.loss)}.</>}
+            </p>
+          )}
+          {reasons.map((r) => <p key={r}>{r}</p>)}
+          {shownHints.length > 0 && <ul className="hints">{shownHints.map((h) => <li key={h.text}>{h.text}</li>)}</ul>}
+          {children}
+          {phone && <>{analysis}{footer}</>}
+        </div>
         <div className="actions">
           {tried !== null && <button className={good ? undefined : 'primary'} onClick={goBack}>Try again</button>}
           {onNext && <button className={good ? 'primary' : undefined} onClick={onNext}>Next one</button>}
@@ -156,8 +168,7 @@ export function Retry({ before, mistake, onTry, onAnswer, onNext, leaveLabel, on
           <button disabled={answer !== null} onClick={showAnswer}>{answer === 'working' ? 'Looking…' : 'Show the best moves'}</button>
           <button onClick={onLeave}>{leaveLabel}</button>
         </div>
-        {found && <AnalysisPanel analysis={found} size={size} reasons={best ? [best.text] : []} mover={null} onPlay={play} onHide={() => setAnswer(null)} />}
-        {footer}
+        {!phone && <>{analysis}{footer}</>}
       </section>
     </div>
   )

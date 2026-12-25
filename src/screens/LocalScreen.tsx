@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { BLACK, WHITE } from '../go/board.ts'
 import { type Action, type Game, RuleError, SIZES, act, newGame, turnOf } from '../go/game.ts'
 import { GameView } from '../ui/GameView.tsx'
+import { Fold } from '../ui/Sheet.tsx'
 import { openInStudy } from '../ui/studyInbox.ts'
 import { useSaved } from '../ui/saved.ts'
 import { Choice, KomiField, sizeOptions } from '../ui/SetupFields.tsx'
@@ -29,18 +30,17 @@ export function LocalScreen() {
     <GameView game={game} names={{ black: 'Black', white: 'White' }} me="both" onAct={onAct} error={error}>
       {game.phase === 'play' && game.moves.length > 0 && (
         <button onClick={() => setGame({ ...game, moves: game.moves.slice(0, -1), resumedAt: Math.min(game.resumedAt, game.moves.length - 1) })}>
-          Undo last move
+          Undo
         </button>
       )}
       {game.phase === 'finished' && <button onClick={() => openInStudy(game, null)}>Open this game in Study</button>}
-      <details className="setup" open={game.moves.length === 0 || game.phase === 'finished'}>
-        <summary>New game</summary>
+      <Fold label="New game" open={game.moves.length === 0 || game.phase === 'finished'}>
         <Choice legend="Board" value={size} options={sizeOptions(SIZES)} onChange={setSize} />
         <KomiField value={komi} onChange={setKomi} />
-        <button className="primary" onClick={() => { setGame(newGame(size, komi)); setError(null) }}>
+        <button className="primary" data-close="" onClick={() => { setGame(newGame(size, komi)); setError(null) }}>
           Start new game
         </button>
-      </details>
+      </Fold>
     </GameView>
   )
 }

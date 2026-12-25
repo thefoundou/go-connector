@@ -11,6 +11,7 @@ import { OgsSocket } from '../ogs/socket.ts'
 import { BoardView } from '../ui/BoardView.tsx'
 import { Players } from '../ui/Players.tsx'
 import { OgsMoments, useOgsMoments } from '../ui/OgsMoments.tsx'
+import { Sheet, usePhone } from '../ui/Sheet.tsx'
 import { openInStudy } from '../ui/studyInbox.ts'
 
 export function OgsGameScreen({ id, origin, user }: { id: number; origin: string; user: OgsUser | null }) {
@@ -24,6 +25,7 @@ export function OgsGameScreen({ id, origin, user }: { id: number; origin: string
   const [step, setStep] = useState<number | null>(null)
   const [, tick] = useState(0)
   const socket = useRef<OgsSocket | null>(null)
+  const phone = usePhone()
 
   useEffect(() => {
     const s = new OgsSocket(origin, user?.jwt ?? '')
@@ -124,24 +126,46 @@ export function OgsGameScreen({ id, origin, user }: { id: number; origin: string
     const player = color === BLACK ? black : white
     return {
       name: [player?.username ?? colorName(color), rankText(player) && `[${rankText(player)}]`].filter(Boolean).join(' '),
-      note: [clockText(game, clock, color, now), pauseNote(game, clock, color)].filter(Boolean).join(', '),
+      // Clocks of a finished game are not worth the room on a phone.
+      note: phone && finished ? undefined : [clockText(game, clock, color, now), pauseNote(game, clock, color)].filter(Boolean).join(', '),
       captures: pos.captures[color],
     }
   }
 
+  const about = (
+    <p className="sub">
+      <a href={`${origin}/game/${id}`} target="_blank" rel="noreferrer">{data.game_name || `Game ${id}`}</a>
+      , {data.rules ?? 'unknown'} rules, {data.komi ?? 0} komi
+    </p>
+  )
+  const moveShown = finished && (
+    <p className="sub">
+      {!shown ? 'Starting position'
+        : `Move ${shown} of ${total}: ${colorName(pos.mover!)} ${pos.last === PASS ? 'passed' : `played ${pointName(pos.last!, size)}`}`}
+    </p>
+  )
+  const review = finished && (
+    <>
+      <OgsMoments game={game} moments={moments} side={me} shown={shown} onShow={setStep} />
+      {forStudy ? <button onClick={() => openInStudy(forStudy, me, moments?.map((m) => ({ ...m, move: m.move - freeHandicap(data) })))}>Open this game in Study</button>
+        : <p className="sub">Study cannot open this game, because of its board size or rules.</p>}
+    </>
+  )
+  const allGames = <a className="button" href="#/ogs">All games</a>
+  const more = <Sheet label="More">{about}{review}{allGames}</Sheet>
+
   return (
-    <div className="play">
+    <div className="play roomy">
       <BoardView
         size={size} board={pos.board} last={pos.last} dead={phase === 'play' || shown < total ? [] : removed}
         preview={myTurn ? pos.turn : null} pending={myTurn ? pending : null}
         onPoint={myTurn || removing ? onPoint : undefined}
       />
       <section className="panel" aria-label="Game">
-        <h1 aria-live="polite">{line}</h1>
-        <p className="sub">
-          <a href={`${origin}/game/${id}`} target="_blank" rel="noreferrer">{data.game_name || `Game ${id}`}</a>
-          , {data.rules ?? 'unknown'} rules, {data.komi ?? 0} komi
-        </p>
+        <div className="status">
+          <h1 aria-live="polite">{line}</h1>
+          {phone ? moveShown : about}
+        </div>
         <Players
           turn={running ? pos.turn : null}
           black={info(BLACK)} white={info(WHITE)}
@@ -149,23 +173,19 @@ export function OgsGameScreen({ id, origin, user }: { id: number; origin: string
         {error && <p className="error" role="alert">{error}</p>}
         {finished && (
           <>
-            <p className="sub">
-              {!shown ? 'Starting position'
-                : `Move ${shown} of ${total}: ${colorName(pos.mover!)} ${pos.last === PASS ? 'passed' : `played ${pointName(pos.last!, size)}`}`}
-            </p>
+            {!phone && moveShown}
             <input
               type="range" className="scrub" aria-label="Move" min={0} max={total} value={shown}
               onChange={(e) => setStep(Number(e.target.value))}
             />
-            <div className="actions" role="group" aria-label="Step through moves">
+            <div className="actions steps" role="group" aria-label="Step through moves">
               <button disabled={!shown} onClick={() => setStep(0)}>Start</button>
               <button disabled={!shown} onClick={() => setStep(shown - 1)}>Back</button>
               <button disabled={shown === total} onClick={() => setStep(shown + 1)}>Next</button>
               <button disabled={shown === total} onClick={() => setStep(total)}>End</button>
+              {phone && more}
             </div>
-            <OgsMoments game={game} moments={moments} side={me} shown={shown} onShow={setStep} />
-            {forStudy ? <button onClick={() => openInStudy(forStudy, me, moments?.map((m) => ({ ...m, move: m.move - freeHandicap(data) })))}>Open this game in Study</button>
-              : <p className="sub">Study cannot open this game, because of its board size or rules.</p>}
+            {!phone && review}
           </>
         )}
         {me === null && !finished && <p>You are watching this game.</p>}
@@ -186,6 +206,7 @@ export function OgsGameScreen({ id, origin, user }: { id: number; origin: string
                   <button disabled={!online} onClick={() => setResigning(true)}>Resign…</button>
                 </>
               )}
+              {phone && more}
             </div>
           </>
         )}
@@ -197,10 +218,11 @@ export function OgsGameScreen({ id, origin, user }: { id: number; origin: string
                 Accept
               </button>
               <button onClick={() => send('game/removed_stones/reject')}>Keep playing</button>
+              {phone && more}
             </div>
           </>
         )}
-        <a className="button" href="#/ogs">All games</a>
+        {!phone ? allGames : !finished && !removing && !(me !== null && running) && <div className="actions">{more}</div>}
       </section>
     </div>
   )

@@ -11,7 +11,7 @@ import { useMistakes, useToday } from './ui/mistakeStore.ts'
 
 const TABS = [
   { path: '', label: 'One screen' },
-  { path: 'friend', label: 'With a friend' },
+  { path: 'friend', label: 'With a friend', short: 'Friend' },
   { path: 'computer', label: 'Computer' },
   { path: 'ogs', label: 'OGS' },
   { path: 'study', label: 'Study' },
@@ -37,17 +37,17 @@ export function App({ signInError }: { signInError: string | null }) {
       <header className="top">
         <a className="brand" href="#/">
           <img src="/icon.svg" alt="" width="28" height="28" />
-          Go Connector
+          <span>Go Connector</span>
         </a>
         <nav aria-label="Ways to play and study">
           {TABS.map((t) => (
             <a key={t.path} href={`#/${t.path}`} aria-current={page === t.path ? 'page' : undefined}>
-              {t.label}
+              {t.short ? <><span className="wide">{t.label}</span><span className="narrow">{t.short}</span></> : t.label}
             </a>
           ))}
           {showMistakes && (
             <a href="#/mistakes" aria-current={page === 'mistakes' ? 'page' : undefined}>
-              My mistakes{due > 0 && <span className="count">{due}<span className="sr-only"> due today</span></span>}
+              <span className="wide">My mistakes</span><span className="narrow">Mistakes</span>{due > 0 && <span className="count">{due}<span className="sr-only"> due today</span></span>}
             </a>
           )}
         </nav>

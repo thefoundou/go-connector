@@ -40,6 +40,8 @@ Run `npm test` and `npm run build` before calling a change done.
   (`src/ogs/summaries.ts`), because OGS limits requests per address and visitors would
   share the server's. Keep them going through its `Pacer`. Quick reviews are sound for
   losses of 5 points or more (`BIG_LOSS`), but rarely say what the better move was.
+- On phones, screens with a board (`.play`) fit the screen and never scroll. Put anything
+  beyond the main controls in a `Sheet` or `Fold` (`src/ui/Sheet.tsx`).
 - KataGo is optional: everything must still work when `/config` says `engine: null`.
   `server/engineApi.ts` replays each game before the engine sees it, and sets the
   search size itself. Do not let the browser choose it.

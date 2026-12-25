@@ -17,6 +17,7 @@ interface Props {
   /** Replaces the default "Black to play" line. */
   status?: string
   error?: string | null
+  /** More buttons and options, beside the usual ones. */
   children?: ReactNode
 }
 
@@ -66,52 +67,49 @@ export function GameView({ game, names, notes, me, locked, onAct, status, error,
         onPoint={myTurn || marking ? onPoint : undefined}
       />
       <section className="panel" aria-label="Game">
-        <h1 aria-live="polite">{line}</h1>
-        {last !== null && game.phase === 'play' && (
-          <p className="sub">
-            Move {game.moves.length}: {colorName(other(pos.turn))}{' '}
-            {last === PASS ? 'passed' : `played ${pointName(last, game.size)}`}
-          </p>
-        )}
+        <div className="status">
+          <h1 aria-live="polite">{line}</h1>
+          {last !== null && game.phase === 'play' && (
+            <p className="sub">
+              Move {game.moves.length}: {colorName(other(pos.turn))}{' '}
+              {last === PASS ? 'passed' : `played ${pointName(last, game.size)}`}
+            </p>
+          )}
+          {score && !byResignation && (
+            <p className="score">Black {score.black} <span>to</span> White {score.white}</p>
+          )}
+        </div>
         <Players
           turn={game.phase === 'play' ? pos.turn : null}
           black={{ name: names.black, note: notes?.black, captures: pos.captures[BLACK] }}
           white={{ name: names.white, note: notes?.white ?? `${game.komi} komi`, captures: pos.captures[WHITE] }}
         />
         {(error || hint) && <p className="error" role="alert">{error || hint}</p>}
-
-        {score && !byResignation && (
-          <p className="score">Black {score.black} <span>to</span> White {score.white}</p>
-        )}
-        {game.phase === 'play' && seated && (
-          <div className="actions">
-            {resigning ? (
-              <>
-                <button className="danger" onClick={() => onAct({ type: 'resign' })}>
-                  Resign{me === 'both' ? ` as ${colorName(pos.turn)}` : ''}
-                </button>
-                <button onClick={() => setResigning(false)}>Keep playing</button>
-              </>
-            ) : (
-              <>
-                <button disabled={!myTurn} onClick={() => onAct({ type: 'move', at: PASS })}>Pass</button>
-                <button onClick={() => setResigning(true)}>Resign…</button>
-              </>
-            )}
-          </div>
-        )}
-        {marking && (
-          <>
-            <p>Tap any group that is dead to mark it. Marked stones count for the other side.</p>
-            <div className="actions">
+        {marking && <p>Tap any group that is dead to mark it. Marked stones count for the other side.</p>}
+        <div className="actions">
+          {game.phase === 'play' && seated && (resigning ? (
+            <>
+              <button className="danger" onClick={() => onAct({ type: 'resign' })}>
+                Resign{me === 'both' ? ` as ${colorName(pos.turn)}` : ''}
+              </button>
+              <button onClick={() => setResigning(false)}>Keep playing</button>
+            </>
+          ) : (
+            <>
+              <button disabled={!myTurn} onClick={() => onAct({ type: 'move', at: PASS })}>Pass</button>
+              <button onClick={() => setResigning(true)}>Resign…</button>
+            </>
+          ))}
+          {marking && (
+            <>
               <button className="primary" disabled={accepted} onClick={() => onAct({ type: 'accept', dead: game.dead })}>
                 {accepted ? 'Waiting for the other player' : 'Accept score'}
               </button>
               <button onClick={() => onAct({ type: 'resume' })}>Keep playing</button>
-            </div>
-          </>
-        )}
-        {children}
+            </>
+          )}
+          {children}
+        </div>
       </section>
     </div>
   )

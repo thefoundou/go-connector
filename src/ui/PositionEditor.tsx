@@ -4,6 +4,7 @@ import { type Position, RuleError, SIZES } from '../go/game.ts'
 import { decodeSgf, studyFromSgf } from '../go/sgf.ts'
 import { type Study, newStudy } from '../go/study.ts'
 import { BoardView } from './BoardView.tsx'
+import { Fold, Sheet, usePhone } from './Sheet.tsx'
 import { Choice, KomiField, sizeOptions } from './SetupFields.tsx'
 
 interface Props {
@@ -36,6 +37,7 @@ export function PositionEditor({ size: startSize, komi: startKomi, from, replace
   const [error, setError] = useState<string | null>(null)
   const [fileError, setFileError] = useState<string | null>(null)
   const [pasted, setPasted] = useState('')
+  const phone = usePhone()
 
   const change = (next: Uint8Array) => {
     setBoard(next)
@@ -71,54 +73,65 @@ export function PositionEditor({ size: startSize, komi: startKomi, from, replace
     attempt(() => studyFromSgf(decodeSgf(new Uint8Array(bytes))), setFileError)
   }
 
+  const boardOptions = (
+    <Fold label="Board and komi">
+      <Choice
+        legend="Board (changing it clears the stones)" value={size} options={sizeOptions(SIZES)}
+        onChange={(s) => { setSize(s); change(emptyBoard(s)) }}
+      />
+      <KomiField value={komi} onChange={setKomi} />
+    </Fold>
+  )
+  const openSgf = (
+    <div className="open-file">
+      {!phone && <h2>Or open an SGF file</h2>}
+      <p className="sub">Loads moves, branches, set-up stones and notes. Player names and board markings are left out.</p>
+      {fileError && <p className="error" role="alert">{fileError}</p>}
+      <label className="button">
+        Choose a file
+        <input
+          type="file" accept=".sgf,application/x-go-sgf" className="sr-only"
+          onChange={(e) => {
+            const file = e.target.files?.[0]
+            // Lets the same file be chosen again after an error.
+            e.target.value = ''
+            if (file) void openFile(file)
+          }}
+        />
+      </label>
+      <details>
+        <summary>Paste SGF text</summary>
+        <textarea
+          rows={4} aria-label="SGF text" placeholder="(;GM[1]SZ[9];B[ee];W[cc])" spellCheck={false}
+          value={pasted} onChange={(e) => setPasted(e.target.value)}
+        />
+        <button disabled={!pasted.trim()} onClick={() => attempt(() => studyFromSgf(pasted), setFileError)}>Open pasted text</button>
+      </details>
+    </div>
+  )
+
   return (
-    <div className="play">
+    <div className="play roomy">
       <BoardView size={size} board={board} preview={tool ? (tool as Color) : null} onPoint={onPoint} />
       <section className="panel" aria-label="New study">
-        <h1>Set up a position</h1>
-        <p className="sub">Tap the board to place stones, or start with an empty board.</p>
-        <Choice legend="Stone" value={tool} options={TOOLS} onChange={setTool} />
-        <Choice legend="Who plays first" value={toPlay} options={TOOLS.slice(0, 2) as { value: Color; label: string }[]} onChange={setToPlay} />
+        <div className="status">
+          <h1>Set up a position</h1>
+          {phone && replaces ? <p className="sub">This replaces your open study. Cancel to save it first.</p>
+            : <p className="sub">Tap the board to place stones<span className="wide">, or start with an empty board</span>.</p>}
+        </div>
+        <div className="choices">
+          <Choice legend="Stone" value={tool} options={TOOLS} onChange={setTool} />
+          <Choice legend="Who plays first" value={toPlay} options={TOOLS.slice(0, 2) as { value: Color; label: string }[]} onChange={setToPlay} />
+        </div>
         {error && <p className="error" role="alert">{error}</p>}
         <div className="actions">
           <button className="primary" onClick={start}>Start studying</button>
           <button disabled={!board.some(Boolean)} onClick={() => change(emptyBoard(size))}>Clear board</button>
           {onCancel && <button onClick={onCancel}>Cancel</button>}
+          {phone && <>{boardOptions}<Sheet label="Open SGF">{openSgf}</Sheet></>}
         </div>
-        {replaces && <p className="sub">This replaces the study you have open, including its branches. To keep it, cancel and save it as SGF first.</p>}
-        <details className="setup">
-          <summary>Board and komi</summary>
-          <Choice
-            legend="Board (changing it clears the stones)" value={size} options={sizeOptions(SIZES)}
-            onChange={(s) => { setSize(s); change(emptyBoard(s)) }}
-          />
-          <KomiField value={komi} onChange={setKomi} />
-        </details>
-        <div className="open-file">
-          <h2>Or open an SGF file</h2>
-          <p className="sub">Loads moves, branches, set-up stones and notes. Player names and board markings are left out.</p>
-          {fileError && <p className="error" role="alert">{fileError}</p>}
-          <label className="button">
-            Choose a file
-            <input
-              type="file" accept=".sgf,application/x-go-sgf" className="sr-only"
-              onChange={(e) => {
-                const file = e.target.files?.[0]
-                // Lets the same file be chosen again after an error.
-                e.target.value = ''
-                if (file) void openFile(file)
-              }}
-            />
-          </label>
-          <details>
-            <summary>Paste SGF text</summary>
-            <textarea
-              rows={4} aria-label="SGF text" placeholder="(;GM[1]SZ[9];B[ee];W[cc])" spellCheck={false}
-              value={pasted} onChange={(e) => setPasted(e.target.value)}
-            />
-            <button disabled={!pasted.trim()} onClick={() => attempt(() => studyFromSgf(pasted), setFileError)}>Open pasted text</button>
-          </details>
-        </div>
+        {!phone && replaces && <p className="sub">This replaces the study you have open, including its branches. To keep it, cancel and save it as SGF first.</p>}
+        {!phone && <>{boardOptions}{openSgf}</>}
       </section>
     </div>
   )

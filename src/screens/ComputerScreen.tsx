@@ -4,6 +4,7 @@ import { type Color, BLACK, WHITE, other } from '../go/board.ts'
 import { type Action, type Game, RuleError, SIZES, act, newGame, turnOf } from '../go/game.ts'
 import { GameView } from '../ui/GameView.tsx'
 import { LevelField, useEngine } from '../ui/LevelField.tsx'
+import { Fold } from '../ui/Sheet.tsx'
 import { openInStudy } from '../ui/studyInbox.ts'
 import { useSaved } from '../ui/saved.ts'
 import { Choice, KomiField, sizeOptions } from '../ui/SetupFields.tsx'
@@ -68,10 +69,9 @@ export function ComputerScreen() {
       status={thinking ? 'Computer is thinking…' : failed ? 'The computer has not moved' : game.phase === 'play' ? 'Your turn' : undefined}
     >
       {failed && <button className="primary" onClick={() => setFailed(null)}>Try again</button>}
-      {canUndo && <button onClick={undo}>Take back my move</button>}
+      {canUndo && <button onClick={undo}>Take back</button>}
       {game.phase === 'finished' && <button onClick={() => openInStudy(game, me)}>Open this game in Study</button>}
-      <details className="setup" open={game.moves.length === 0 || game.phase === 'finished'}>
-        <summary>New game</summary>
+      <Fold label="New game" open={game.moves.length === 0 || game.phase === 'finished'}>
         <LevelField
           engine={engine} value={draft.level}
           // The built-in player is too weak for a full board.
@@ -84,7 +84,7 @@ export function ComputerScreen() {
         <Choice legend="Board" value={draft.size} options={sizeOptions(isKata(draft.level) ? SIZES : [9, 13])} onChange={(size) => setDraft({ ...draft, size })} />
         <KomiField value={draft.komi} onChange={(komi) => setDraft({ ...draft, komi })} />
         <button
-          className="primary"
+          className="primary" data-close=""
           onClick={() => {
             setMatch({ game: newGame(draft.size, draft.komi), me: draft.me, level: draft.level })
             setError(null)
@@ -93,7 +93,7 @@ export function ComputerScreen() {
         >
           Start new game
         </button>
-      </details>
+      </Fold>
     </GameView>
   )
 }
